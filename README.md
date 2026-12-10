@@ -1,5 +1,10 @@
 <div align="center">
 
+<p>
+  <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%A7%D0%98%D0%A2%D0%90%D0%A2%D0%AC_%D0%9D%D0%90_%D0%A0%D0%A3%D0%A1%D0%A1%D0%9A%D0%9E%D0%9C-1E9E49?style=for-the-badge&logo=googletranslate&logoColor=white" alt="Читать на русском" /></a>
+  <a href="https://4pda.to/forum/index.php?showtopic=1131339"><img src="https://img.shields.io/badge/4PDA-Forum%20Thread-0072BC?style=for-the-badge" alt="4PDA Forum Thread" /></a>
+</p>
+
 <img src="docs/icon.avif" alt="BCR GUI X icon" width="112" />
 
 # BCR GUI X
