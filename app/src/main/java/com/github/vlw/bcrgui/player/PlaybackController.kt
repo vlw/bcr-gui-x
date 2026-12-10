@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,7 +71,7 @@ class PlaybackController(private val context: Context) {
         title: String,
         subtitle: String,
         playbackSpeed: Float,
-        enableProximityEarpiece: Boolean,
+        audioOutputMode: AudioOutputMode,
         keepAwake: Boolean,
         autoPlay: Boolean = false,
     ) {
@@ -80,7 +81,7 @@ class PlaybackController(private val context: Context) {
                 title = title,
                 subtitle = subtitle,
                 playbackSpeed = playbackSpeed,
-                enableProximityEarpiece = enableProximityEarpiece,
+                audioOutputMode = audioOutputMode,
                 keepAwake = keepAwake,
                 autoPlay = autoPlay,
             )
@@ -93,9 +94,9 @@ class PlaybackController(private val context: Context) {
     fun seekTo(positionMs: Long) = service?.seekTo(positionMs)
     fun seekBy(deltaMs: Long) = service?.seekBy(deltaMs)
     fun setPlaybackSpeed(speed: Float) = withService { it.setPlaybackSpeed(speed) }
-    fun toggleManualEarpiece() = service?.toggleManualEarpiece()
-    fun updatePreferences(enableEarpiece: Boolean, keepAwake: Boolean) {
-        service?.updatePreferences(enableEarpiece, keepAwake)
+    fun setAudioOutputMode(mode: AudioOutputMode) = withService { it.setAudioOutputMode(mode) }
+    fun updatePreferences(audioOutputMode: AudioOutputMode, keepAwake: Boolean) {
+        service?.updatePreferences(audioOutputMode, keepAwake)
     }
     fun unload() {
         service?.unload()

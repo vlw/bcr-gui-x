@@ -31,6 +31,7 @@ import androidx.media3.extractor.amr.AmrExtractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.github.vlw.bcrgui.MainActivity
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,8 +54,8 @@ data class PlaybackState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
+    val audioOutputMode: AudioOutputMode = AudioOutputMode.AUTO,
     val isEarpieceActive: Boolean = false,
-    val manualEarpieceOverride: Boolean = false,
     val error: String? = null,
 ) {
     val progressFraction: Float
@@ -77,10 +78,9 @@ class AudioPlayerService : MediaSessionService() {
     private var proximityWakeLock: PowerManager.WakeLock? = null
     private var playWakeLock: PowerManager.WakeLock? = null
 
-    private var proximityEnabled: Boolean = true
+    private var audioOutputMode: AudioOutputMode = AudioOutputMode.AUTO
     private var keepAwakeEnabled: Boolean = true
     private var isNearEar: Boolean = false
-    private var manualEarpiece: Boolean = false
     private var positionTickerJob: Job? = null
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -160,11 +160,11 @@ class AudioPlayerService : MediaSessionService() {
         title: String,
         subtitle: String,
         playbackSpeed: Float,
-        enableProximityEarpiece: Boolean,
+        audioOutputMode: AudioOutputMode,
         keepAwake: Boolean,
         autoPlay: Boolean,
     ) {
-        proximityEnabled = enableProximityEarpiece
+        this.audioOutputMode = audioOutputMode
         keepAwakeEnabled = keepAwake
 
         val mediaItem = MediaItem.Builder()
@@ -186,9 +186,16 @@ class AudioPlayerService : MediaSessionService() {
                 positionMs = 0L,
                 durationMs = 0L,
                 playbackSpeed = playbackSpeed,
+                audioOutputMode = audioOutputMode,
+                isEarpieceActive = audioOutputMode == AudioOutputMode.EARPIECE,
                 error = null,
             )
         }
+
+        if (audioOutputMode == AudioOutputMode.SPEAKER) {
+            unregisterProximitySensor()
+        }
+        updateEffectiveAudioOutput()
 
         player.setMediaItem(mediaItem)
         player.setPlaybackSpeed(playbackSpeed)
@@ -212,7 +219,7 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     fun togglePlayPause() {
-        if (player.isPlaying) pause() else play()
+        if (isEffectivelyPlaying()) pause() else play()
     }
 
     fun seekTo(positionMs: Long) {
@@ -230,17 +237,28 @@ class AudioPlayerService : MediaSessionService() {
         _state.update { it.copy(playbackSpeed = speed) }
     }
 
-    fun toggleManualEarpiece() {
-        manualEarpiece = !manualEarpiece
+    fun setAudioOutputMode(mode: AudioOutputMode) {
+        audioOutputMode = mode
+        if (mode == AudioOutputMode.SPEAKER) {
+            unregisterProximitySensor()
+        } else if (player.isPlaying) {
+            registerProximitySensor()
+        }
         updateEffectiveAudioOutput()
     }
 
-    fun updatePreferences(enableProximityEarpiece: Boolean, keepAwake: Boolean) {
-        proximityEnabled = enableProximityEarpiece
+    fun updatePreferences(audioOutputMode: AudioOutputMode, keepAwake: Boolean) {
+        this.audioOutputMode = audioOutputMode
         keepAwakeEnabled = keepAwake
         if (player.isPlaying) {
-            if (proximityEnabled) registerProximitySensor() else unregisterProximitySensor()
+            if (audioOutputMode == AudioOutputMode.SPEAKER) {
+                unregisterProximitySensor()
+            } else {
+                registerProximitySensor()
+            }
             if (keepAwakeEnabled) acquirePlayWakeLock() else releasePlayWakeLock()
+        } else if (audioOutputMode == AudioOutputMode.SPEAKER) {
+            unregisterProximitySensor()
         }
         updateEffectiveAudioOutput()
     }
@@ -251,11 +269,15 @@ class AudioPlayerService : MediaSessionService() {
         player.clearMediaItems()
         unregisterProximitySensor()
         releasePlayWakeLock()
-        manualEarpiece = false
         isNearEar = false
         resetAudioRouting()
-        _state.value = PlaybackState()
+        _state.value = PlaybackState(audioOutputMode = audioOutputMode)
     }
+
+    private fun isEffectivelyPlaying(): Boolean =
+        player.playWhenReady &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playbackState != Player.STATE_ENDED
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -265,6 +287,7 @@ class AudioPlayerService : MediaSessionService() {
                     _state.update {
                         it.copy(
                             isReady = true,
+                            isPlaying = isEffectivelyPlaying(),
                             durationMs = dur,
                             positionMs = player.currentPosition.coerceAtLeast(0L),
                             error = null,
@@ -274,30 +297,46 @@ class AudioPlayerService : MediaSessionService() {
                 Player.STATE_ENDED -> {
                     player.pause()
                     player.seekTo(0L)
+                    positionTickerJob?.cancel()
+                    releasePlayWakeLock()
+                    unregisterProximitySensor()
+                    if (audioOutputMode != AudioOutputMode.EARPIECE) {
+                        resetAudioRouting()
+                    }
                     _state.update { it.copy(isPlaying = false, positionMs = 0L) }
                 }
-                else -> Unit
+                Player.STATE_IDLE -> {
+                    _state.update { it.copy(isPlaying = false) }
+                }
+                Player.STATE_BUFFERING -> {
+                    // Do not flip isPlaying to false during transient seek buffering
+                }
             }
         }
 
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val active = isEffectivelyPlaying()
             _state.update {
                 it.copy(
-                    isPlaying = isPlaying,
+                    isPlaying = active,
                     positionMs = player.currentPosition.coerceAtLeast(0L),
                     durationMs = player.duration.coerceAtLeast(it.durationMs),
                 )
             }
-            if (isPlaying) {
+            if (active) {
                 startPositionTicker()
                 if (keepAwakeEnabled) acquirePlayWakeLock()
-                if (proximityEnabled) registerProximitySensor()
+                if (audioOutputMode != AudioOutputMode.SPEAKER) {
+                    registerProximitySensor()
+                } else {
+                    unregisterProximitySensor()
+                }
                 updateEffectiveAudioOutput()
             } else {
                 positionTickerJob?.cancel()
                 releasePlayWakeLock()
                 unregisterProximitySensor()
-                if (!manualEarpiece) {
+                if (audioOutputMode != AudioOutputMode.EARPIECE) {
                     resetAudioRouting()
                 }
             }
@@ -316,7 +355,7 @@ class AudioPlayerService : MediaSessionService() {
     private fun startPositionTicker() {
         positionTickerJob?.cancel()
         positionTickerJob = serviceScope.launch {
-            while (isActive && player.isPlaying) {
+            while (isActive && isEffectivelyPlaying()) {
                 _state.update {
                     it.copy(
                         positionMs = player.currentPosition.coerceAtLeast(0L),
@@ -329,12 +368,16 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun updateEffectiveAudioOutput() {
-        val useEarpiece = manualEarpiece || (proximityEnabled && isNearEar)
+        val useEarpiece = when (audioOutputMode) {
+            AudioOutputMode.SPEAKER -> false
+            AudioOutputMode.EARPIECE -> true
+            AudioOutputMode.AUTO -> isNearEar
+        }
         applyAudioOutput(useEarpiece)
         _state.update {
             it.copy(
+                audioOutputMode = audioOutputMode,
                 isEarpieceActive = useEarpiece,
-                manualEarpieceOverride = manualEarpiece,
             )
         }
     }

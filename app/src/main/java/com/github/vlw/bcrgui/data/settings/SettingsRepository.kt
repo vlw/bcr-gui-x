@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.ThemeMode
 import com.github.vlw.bcrgui.data.parser.FilenamePatternParser
@@ -33,7 +34,7 @@ data class AppSettings(
     val sortMode: SortMode = SortMode.DATE_DESC,
     val seekTimeSeconds: Int = 10,
     val playbackSpeed: Float = 1.0f,
-    val enableEarpiece: Boolean = true,
+    val audioOutputMode: AudioOutputMode = AudioOutputMode.AUTO,
     val keepAwakeWhenPlaying: Boolean = true,
 )
 
@@ -47,6 +48,7 @@ data class ExportedSettings(
     val recordingsSortMode: Int = SortMode.DATE_DESC.legacyCode,
     val seekTime: Int = 10,
     val playbackSpeed: Float = 1.0f,
+    val audioOutputMode: String? = null,
     val enableEarpiece: Boolean = true,
     val keepAwakeWhenPlaying: Boolean = true,
 )
@@ -69,11 +71,14 @@ class SettingsRepository(private val context: Context) {
         val SORT_MODE = intPreferencesKey("sort_mode")
         val SEEK_TIME = intPreferencesKey("seek_time")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val AUDIO_OUTPUT_MODE = stringPreferencesKey("audio_output_mode")
         val ENABLE_EARPIECE = booleanPreferencesKey("enable_earpiece")
         val KEEP_AWAKE = booleanPreferencesKey("keep_awake")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+        val resolvedOutputMode = prefs[Keys.AUDIO_OUTPUT_MODE]?.let { AudioOutputMode.fromKey(it) }
+            ?: if (prefs[Keys.ENABLE_EARPIECE] == false) AudioOutputMode.SPEAKER else AudioOutputMode.AUTO
         AppSettings(
             recordingsDirectoryUri = prefs[Keys.RECORDINGS_DIR_URI] ?: "",
             dbFileUri = prefs[Keys.DB_FILE_URI] ?: "",
@@ -85,7 +90,7 @@ class SettingsRepository(private val context: Context) {
             sortMode = SortMode.fromLegacyCode(prefs[Keys.SORT_MODE] ?: SortMode.DATE_DESC.legacyCode),
             seekTimeSeconds = prefs[Keys.SEEK_TIME] ?: 10,
             playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
-            enableEarpiece = prefs[Keys.ENABLE_EARPIECE] ?: true,
+            audioOutputMode = resolvedOutputMode,
             keepAwakeWhenPlaying = prefs[Keys.KEEP_AWAKE] ?: true,
         )
     }
@@ -147,9 +152,10 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setEnableEarpiece(enabled: Boolean) {
+    suspend fun setAudioOutputMode(mode: AudioOutputMode) {
         context.settingsDataStore.edit {
-            it[Keys.ENABLE_EARPIECE] = enabled
+            it[Keys.AUDIO_OUTPUT_MODE] = mode.key
+            it[Keys.ENABLE_EARPIECE] = (mode != AudioOutputMode.SPEAKER)
         }
     }
 
@@ -170,7 +176,8 @@ class SettingsRepository(private val context: Context) {
             recordingsSortMode = current.sortMode.legacyCode,
             seekTime = current.seekTimeSeconds,
             playbackSpeed = current.playbackSpeed,
-            enableEarpiece = current.enableEarpiece,
+            audioOutputMode = current.audioOutputMode.key,
+            enableEarpiece = current.audioOutputMode != AudioOutputMode.SPEAKER,
             keepAwakeWhenPlaying = current.keepAwakeWhenPlaying,
         )
         return json.encodeToString(exported)
@@ -178,6 +185,8 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun importFromJson(rawJson: String): Result<Unit> = runCatching {
         val imported = json.decodeFromString<ExportedSettings>(rawJson)
+        val importedMode = imported.audioOutputMode?.let { AudioOutputMode.fromKey(it) }
+            ?: if (imported.enableEarpiece) AudioOutputMode.AUTO else AudioOutputMode.SPEAKER
         context.settingsDataStore.edit { prefs ->
             if (imported.filenamePattern.isNotBlank()) {
                 prefs[Keys.FILENAME_PATTERN] = imported.filenamePattern
@@ -187,8 +196,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.AMOLED_BLACK] = imported.amoledBlack
             prefs[Keys.SORT_MODE] = SortMode.fromLegacyCode(imported.recordingsSortMode).legacyCode
             prefs[Keys.SEEK_TIME] = imported.seekTime.coerceIn(5, 120)
-            prefs[Keys.PLAYBACK_SPEED] = imported.playbackSpeed.coerceIn(0.5f, 3.0f)
-            prefs[Keys.ENABLE_EARPIECE] = imported.enableEarpiece
+            prefs[Keys.PLAYBACK_SPEED] = imported.playbackSpeed.coerceIn(0.5f, 2.5f)
+            prefs[Keys.AUDIO_OUTPUT_MODE] = importedMode.key
+            prefs[Keys.ENABLE_EARPIECE] = (importedMode != AudioOutputMode.SPEAKER)
             prefs[Keys.KEEP_AWAKE] = imported.keepAwakeWhenPlaying
         }
     }
