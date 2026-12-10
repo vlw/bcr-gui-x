@@ -134,11 +134,11 @@ BCR GUI X parses BCR `.json` sidecar metadata automatically and ships with **7 b
 
 ## Verification
 
-Every official release on [GitHub Releases](https://github.com/vlw/bcr-gui-x/releases) is built cleanly in GitHub Actions, signed with the dedicated RSA-4096 release certificate (APK Signature Scheme v2 & v3, `dependenciesInfo` stripped), verified with `apksigner`, and cryptographically attested with **GitHub Artifact Attestations (SLSA Build Provenance)**:
+Every official release on [GitHub Releases](https://github.com/vlw/bcr-gui-x/releases) is built cleanly in GitHub Actions, signed with the dedicated **ECDSA P-384 (`secp384r1` / `SHA384withECDSA`)** release certificate (APK Signature Scheme v2 & v3, `dependenciesInfo` stripped), verified with `apksigner`, and cryptographically attested with **GitHub Artifact Attestations (SLSA Build Provenance)**:
 
 - **Signing Certificate SHA-256 Fingerprint:**
   ```text
-  5A:4B:A5:40:A5:C2:7B:E9:1A:1B:E4:9D:5A:3C:EA:F1:8C:4B:5E:30:98:A1:C5:31:5D:9F:9D:A2:69:5A:05:A8
+  81:F5:C8:1B:44:3B:57:38:1A:E5:F3:CE:2A:EB:46:76:B6:8B:67:C4:C6:69:5A:6A:57:F6:24:61:F7:87:E8:90
   ```
 - **Verify SLSA Build Provenance:**
   ```bash

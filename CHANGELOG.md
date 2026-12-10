@@ -17,7 +17,7 @@ New features:
 * Direction filter chips (`All`, `Incoming`, `Outgoing`, `Conference`) and instant `TextFieldState` search bar
 * Native multi-Activity navigation (`MainActivity`, `SettingsActivity`, `AboutActivity`) with authentic system transitions & Android Predictive Back
 * Redesigned Material 3 Expressive adaptive & monochrome launcher icon
-* Verified automated GitHub Releases with RSA-4096 APK signing, `apksigner` verification, SHA-256 checksums, and SLSA Build Provenance attestations
+* Verified automated GitHub Releases with ECDSA P-384 (`secp384r1`) APK signing, `apksigner` verification, SHA-256 checksums, and SLSA Build Provenance attestations
 * Package ID `com.github.vlw.bcrgui` (installs side-by-side with `com.github.nicorac.bcrgui`, full `.bcr-gui-database.json` v2 compatibility)
 
 ## Version 1.16.0 (2026-10-25)
