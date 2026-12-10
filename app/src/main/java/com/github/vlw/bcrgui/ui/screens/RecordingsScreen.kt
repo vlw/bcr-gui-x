@@ -59,7 +59,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -94,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.vlw.bcrgui.R
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.UNKNOWN_NAME_OR_NUMBER
@@ -132,14 +132,14 @@ fun RecordingsScreen(
     onForward: () -> Unit,
     onSkipPrev: () -> Unit,
     onSkipNext: () -> Unit,
-    onCycleSpeed: () -> Unit,
-    onToggleEarpiece: () -> Unit,
+    onSpeedChange: (Float) -> Unit,
+    onAudioOutputModeChange: (AudioOutputMode) -> Unit,
     onClosePlayer: () -> Unit,
     onNavigateSettings: () -> Unit,
     onNavigateAbout: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
 
     var sortMenuExpanded by remember { mutableStateOf(false) }
@@ -192,11 +192,12 @@ fun RecordingsScreen(
                         ),
                     )
                 } else {
-                    LargeTopAppBar(
+                    TopAppBar(
                         title = {
                             Column {
                                 Text(
                                     text = stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -298,6 +299,7 @@ fun RecordingsScreen(
                         ExpressivePlayerSheet(
                             recording = activeRecording,
                             playbackState = uiState.playbackState,
+                            audioOutputMode = uiState.settings.audioOutputMode,
                             seekStepSeconds = uiState.settings.seekTimeSeconds,
                             canSkipPrev = uiState.activeIndex > 0,
                             canSkipNext = uiState.activeIndex in 0 until (uiState.flatItems.lastIndex),
@@ -307,8 +309,8 @@ fun RecordingsScreen(
                             onForward = onForward,
                             onSkipPrev = onSkipPrev,
                             onSkipNext = onSkipNext,
-                            onCycleSpeed = onCycleSpeed,
-                            onToggleEarpiece = onToggleEarpiece,
+                            onSpeedChange = onSpeedChange,
+                            onAudioOutputModeChange = onAudioOutputModeChange,
                             onClose = onClosePlayer,
                         )
                     }
@@ -378,6 +380,7 @@ fun RecordingsScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
+                            val motionScheme = MaterialTheme.motionScheme
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
@@ -396,11 +399,17 @@ fun RecordingsScreen(
                                                 text = sectionTitle,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(
-                                                    start = 12.dp,
-                                                    top = 14.dp,
-                                                    bottom = 6.dp,
-                                                ),
+                                                modifier = Modifier
+                                                    .animateItem(
+                                                        fadeInSpec = motionScheme.defaultEffectsSpec(),
+                                                        placementSpec = null,
+                                                        fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                    )
+                                                    .padding(
+                                                        start = 12.dp,
+                                                        top = 14.dp,
+                                                        bottom = 6.dp,
+                                                    ),
                                             )
                                         }
                                     }
@@ -416,6 +425,7 @@ fun RecordingsScreen(
 
                                         RecordingCard(
                                             recording = rec,
+                                            simName = uiState.simSlotNames[rec.simSlot],
                                             shape = expressiveListItemShape(index, section.items.size),
                                             isExpanded = isExpanded,
                                             isCurrentlyPlaying = isPlayingThis,
@@ -429,7 +439,11 @@ fun RecordingsScreen(
                                             onCopyNumberClick = { onCopyNumber(rec) },
                                             onDeleteClick = { deleteConfirmTargets = listOf(rec) },
                                             modifier = Modifier
-                                                .animateItem()
+                                                .animateItem(
+                                                    fadeInSpec = motionScheme.defaultEffectsSpec(),
+                                                    placementSpec = null,
+                                                    fadeOutSpec = motionScheme.fastEffectsSpec(),
+                                                )
                                                 .padding(vertical = 1.5.dp),
                                         )
                                     }

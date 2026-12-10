@@ -41,7 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import com.github.vlw.bcrgui.R
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.ThemeMode
 import com.github.vlw.bcrgui.data.parser.FilenamePatternParser
@@ -89,19 +90,20 @@ fun SettingsScreen(
     onAmoledBlackChange: (Boolean) -> Unit,
     onSortModeChange: (SortMode) -> Unit,
     onSeekTimeChange: (Int) -> Unit,
-    onEnableEarpieceChange: (Boolean) -> Unit,
+    onAudioOutputModeChange: (AudioOutputMode) -> Unit,
     onKeepAwakeChange: (Boolean) -> Unit,
     onFilenamePatternSave: (pattern: String, rescan: Boolean) -> Unit,
     onExportSettings: () -> Unit,
     onImportSettings: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val settings = uiState.settings
 
     var showThemeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showSortDialog by remember { mutableStateOf(false) }
     var showSeekDialog by remember { mutableStateOf(false) }
+    var showOutputModeDialog by remember { mutableStateOf(false) }
     var showPatternDialog by remember { mutableStateOf(false) }
 
     val currentLocaleTag = remember {
@@ -115,7 +117,7 @@ fun SettingsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = { Text(stringResource(R.string.nav_settings), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -251,13 +253,16 @@ fun SettingsScreen(
                 )
             }
             item {
-                SettingsSwitchRow(
+                SettingsRow(
                     icon = Icons.Rounded.Hearing,
                     title = stringResource(R.string.settings_earpiece),
-                    subtitle = stringResource(R.string.settings_earpiece_desc),
-                    checked = settings.enableEarpiece,
+                    subtitle = when (settings.audioOutputMode) {
+                        AudioOutputMode.AUTO -> stringResource(R.string.output_auto_desc)
+                        AudioOutputMode.SPEAKER -> stringResource(R.string.output_speaker_desc)
+                        AudioOutputMode.EARPIECE -> stringResource(R.string.output_earpiece_desc)
+                    },
                     shape = expressiveListItemShape(1, 3),
-                    onCheckedChange = onEnableEarpieceChange,
+                    onClick = { showOutputModeDialog = true },
                 )
             }
             item {
@@ -370,6 +375,23 @@ fun SettingsScreen(
                 showSeekDialog = false
             },
             onDismiss = { showSeekDialog = false },
+        )
+    }
+
+    if (showOutputModeDialog) {
+        RadioOptionDialog(
+            title = stringResource(R.string.settings_earpiece),
+            options = listOf(
+                AudioOutputMode.AUTO to stringResource(R.string.output_auto_desc),
+                AudioOutputMode.SPEAKER to stringResource(R.string.output_speaker_desc),
+                AudioOutputMode.EARPIECE to stringResource(R.string.output_earpiece_desc),
+            ),
+            selected = settings.audioOutputMode,
+            onSelect = {
+                onAudioOutputModeChange(it)
+                showOutputModeDialog = false
+            },
+            onDismiss = { showOutputModeDialog = false },
         )
     }
 

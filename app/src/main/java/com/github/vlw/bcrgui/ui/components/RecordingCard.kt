@@ -75,6 +75,7 @@ import com.github.vlw.bcrgui.ui.util.Formatters
 @Composable
 fun RecordingCard(
     recording: Recording,
+    simName: String?,
     shape: Shape,
     isExpanded: Boolean,
     isCurrentlyPlaying: Boolean,
@@ -160,7 +161,10 @@ fun RecordingCard(
                         )
 
                         if (recording.simSlot > 0) {
-                            MetaBadge(text = stringResource(R.string.detail_sim, recording.simSlot))
+                            MetaBadge(
+                                text = simName?.takeIf { it.isNotBlank() }
+                                    ?: stringResource(R.string.detail_sim, recording.simSlot),
+                            )
                         }
 
                         if (recording.duration > 0) {
@@ -209,8 +213,14 @@ fun RecordingCard(
 
             AnimatedVisibility(
                 visible = isExpanded && !isMultiSelect,
-                enter = expandVertically(animationSpec = motionScheme.defaultSpatialSpec()) + fadeIn(),
-                exit = shrinkVertically(animationSpec = motionScheme.fastSpatialSpec()) + fadeOut(),
+                enter = expandVertically(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(animationSpec = motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(
+                    animationSpec = motionScheme.defaultSpatialSpec(),
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(animationSpec = motionScheme.fastEffectsSpec()),
             ) {
                 Column(
                     modifier = Modifier
@@ -223,7 +233,7 @@ fun RecordingCard(
                     )
 
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (recording.opNumber.isNotBlank() &&
@@ -235,14 +245,17 @@ fun RecordingCard(
                                 value = recording.opNumber,
                             )
                         }
-                        DetailChip(
-                            label = stringResource(R.string.detail_format),
-                            value = recording.shortFormatLabel,
-                        )
-                        DetailChip(
-                            label = stringResource(R.string.detail_size),
-                            value = Formatters.formatFileSize(recording.filesize),
-                        )
+                        DetailValuePill(value = recording.shortFormatLabel)
+                        Formatters.formatChannels(context, recording.channelCount)?.let {
+                            DetailValuePill(value = it)
+                        }
+                        Formatters.formatBitrate(context, recording.bitrate)?.let {
+                            DetailValuePill(value = it)
+                        }
+                        Formatters.formatSampleRate(context, recording.sampleRate)?.let {
+                            DetailValuePill(value = it)
+                        }
+                        DetailValuePill(value = Formatters.formatFileSize(recording.filesize))
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -417,7 +430,25 @@ private fun MetaBadge(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun DetailValuePill(value: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
         )
     }
 }
