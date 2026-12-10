@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -52,10 +55,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +73,9 @@ import com.github.vlw.bcrgui.R
 import com.github.vlw.bcrgui.data.model.CallDirection
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.data.model.UNKNOWN_NAME_OR_NUMBER
+import com.github.vlw.bcrgui.ui.util.ContactAvatarCache
 import com.github.vlw.bcrgui.ui.util.Formatters
+import kotlin.math.abs
 
 @OptIn(
     ExperimentalFoundationApi::class,
@@ -76,6 +86,7 @@ import com.github.vlw.bcrgui.ui.util.Formatters
 fun RecordingCard(
     recording: Recording,
     simName: String?,
+    contactPhotoUri: String?,
     shape: Shape,
     isExpanded: Boolean,
     isCurrentlyPlaying: Boolean,
@@ -124,8 +135,9 @@ fun RecordingCard(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DirectionAvatarBadge(
-                    direction = recording.callDirection,
+                ContactAvatarBadge(
+                    displayName = recording.effectiveDisplayName,
+                    photoUri = contactPhotoUri,
                     isSelected = isMultiSelected,
                     isActive = isExpanded,
                 )
@@ -136,17 +148,23 @@ fun RecordingCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = recording.effectiveDisplayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (highlighted) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        InlineCallDirectionIcon(direction = recording.callDirection)
+                        Text(
+                            text = recording.effectiveDisplayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (highlighted) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -337,19 +355,86 @@ fun RecordingCard(
     }
 }
 
+@Composable
+private fun InlineCallDirectionIcon(direction: CallDirection) {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val (icon, tint) = when (direction) {
+        CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived to if (isDarkSurface) {
+            Color(0xFF73E69A)
+        } else {
+            Color(0xFF1B873F)
+        }
+        CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade to if (isDarkSurface) {
+            Color(0xFF82B9FF)
+        } else {
+            Color(0xFF1A73E8)
+        }
+        CallDirection.CONFERENCE -> Icons.Rounded.Groups to if (isDarkSurface) {
+            Color(0xFFD2A8FF)
+        } else {
+            Color(0xFF7B42BC)
+        }
+        CallDirection.UNKNOWN -> Icons.Rounded.Call to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(16.dp),
+    )
+}
+
+private val AvatarLightPairs: List<Pair<Color, Color>> = listOf(
+    Color(0xFFD3E3FD) to Color(0xFF041E49), // blue
+    Color(0xFFC4EED0) to Color(0xFF072711), // green
+    Color(0xFFFFD8E4) to Color(0xFF31111D), // pink
+    Color(0xFFEADDFF) to Color(0xFF21005D), // purple
+    Color(0xFFFFE0B2) to Color(0xFF331B00), // amber
+    Color(0xFFB2EBF2) to Color(0xFF002022), // teal
+)
+
+private val AvatarDarkPairs: List<Pair<Color, Color>> = listOf(
+    Color(0xFF0842A0) to Color(0xFFD3E3FD), // blue
+    Color(0xFF0F5223) to Color(0xFFC4EED0), // green
+    Color(0xFF633B48) to Color(0xFFFFD8E4), // pink
+    Color(0xFF4F378B) to Color(0xFFEADDFF), // purple
+    Color(0xFF6B3F00) to Color(0xFFFFE0B2), // amber
+    Color(0xFF004F58) to Color(0xFFB2EBF2), // teal
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DirectionAvatarBadge(
-    direction: CallDirection,
+private fun ContactAvatarBadge(
+    displayName: String,
+    photoUri: String?,
     isSelected: Boolean,
     isActive: Boolean,
 ) {
+    val context = LocalContext.current
+    val initials = remember(displayName) { ContactAvatarCache.extractInitials(displayName) }
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    val photoBitmap by produceState(
+        initialValue = ContactAvatarCache.getCached(photoUri),
+        key1 = photoUri,
+    ) {
+        value = if (photoUri.isNullOrBlank()) null else ContactAvatarCache.load(context, photoUri)
+    }
+
+    val (tonalBg, tonalFg) = remember(displayName, initials, isDarkSurface) {
+        if (initials != null) {
+            val palette = if (isDarkSurface) AvatarDarkPairs else AvatarLightPairs
+            palette[abs(displayName.hashCode()) % palette.size]
+        } else {
+            null to null
+        }
+    }
+
     val bgColor by animateColorAsState(
         targetValue = when {
             isSelected -> MaterialTheme.colorScheme.primary
-            direction == CallDirection.INCOMING -> MaterialTheme.colorScheme.primaryContainer
-            direction == CallDirection.OUTGOING -> MaterialTheme.colorScheme.tertiaryContainer
-            direction == CallDirection.CONFERENCE -> MaterialTheme.colorScheme.secondaryContainer
+            tonalBg != null -> tonalBg
             else -> MaterialTheme.colorScheme.surfaceContainerHighest
         },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -359,9 +444,7 @@ private fun DirectionAvatarBadge(
     val fgColor by animateColorAsState(
         targetValue = when {
             isSelected -> MaterialTheme.colorScheme.onPrimary
-            direction == CallDirection.INCOMING -> MaterialTheme.colorScheme.onPrimaryContainer
-            direction == CallDirection.OUTGOING -> MaterialTheme.colorScheme.onTertiaryContainer
-            direction == CallDirection.CONFERENCE -> MaterialTheme.colorScheme.onSecondaryContainer
+            tonalFg != null -> tonalFg
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -386,24 +469,43 @@ private fun DirectionAvatarBadge(
             transitionSpec = {
                 (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.6f) + fadeOut())
             },
-            label = "avatarIcon",
+            label = "avatarContent",
         ) { selected ->
-            val icon = if (selected) {
-                Icons.Rounded.Check
-            } else {
-                when (direction) {
-                    CallDirection.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
-                    CallDirection.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
-                    CallDirection.CONFERENCE -> Icons.Rounded.Groups
-                    CallDirection.UNKNOWN -> Icons.Rounded.Call
+            when {
+                selected -> {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = fgColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                photoBitmap != null -> {
+                    Image(
+                        bitmap = photoBitmap!!,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                initials != null -> {
+                    Text(
+                        text = initials,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = fgColor,
+                        maxLines = 1,
+                    )
+                }
+                else -> {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = null,
+                        tint = fgColor,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(22.dp),
-            )
         }
     }
 }

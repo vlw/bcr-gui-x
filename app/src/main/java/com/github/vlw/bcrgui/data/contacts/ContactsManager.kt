@@ -17,7 +17,28 @@ data class ContactInfo(
     val displayName: String,
     val e164Number: String,
     val rawNumber: String,
+    val photoThumbnailUri: String? = null,
 )
+
+data class ContactPhotoLookup(
+    val byNormalizedNumber: Map<String, String> = emptyMap(),
+    val byDisplayNameLower: Map<String, String> = emptyMap(),
+) {
+    fun resolve(opName: String, opNumber: String): String? {
+        if (opNumber.isNotBlank()) {
+            val cleaned = opNumber.replace(Regex("[^0-9+]"), "")
+            byNormalizedNumber[cleaned]?.let { return it }
+            val digitsOnly = cleaned.trimStart('+')
+            if (digitsOnly.length >= 7) {
+                byNormalizedNumber[digitsOnly.takeLast(9)]?.let { return it }
+            }
+        }
+        if (opName.isNotBlank()) {
+            byDisplayNameLower[opName.trim().lowercase()]?.let { return it }
+        }
+        return null
+    }
+}
 
 class ContactsManager(private val context: Context) {
 
@@ -55,6 +76,8 @@ class ContactsManager(private val context: Context) {
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+            ContactsContract.CommonDataKinds.Phone.PHOTO_URI,
         )
 
         runCatching {
@@ -68,20 +91,53 @@ class ContactsManager(private val context: Context) {
                 while (cursor.moveToNext()) {
                     val displayName = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: continue
                     val rawNumber = cursor.getString(1)?.takeIf { it.isNotBlank() } ?: continue
+                    val photoThumb = cursor.getString(2)?.takeIf { it.isNotBlank() }
+                    val photoFull = cursor.getString(3)?.takeIf { it.isNotBlank() }
+                    val photoUri = photoThumb ?: photoFull
                     val e164 = PhoneNumberUtils.formatNumberToE164(rawNumber, countryIso)
                         ?.takeIf { it.isNotBlank() }
                         ?: rawNumber.replace(Regex("[^0-9+]"), "")
                     if (e164.isNotBlank()) {
+                        val existing = result[e164]
+                        // Never overwrite an existing contact photo with null from a duplicate entry (e.g. SIM/messenger copy)
+                        val mergedPhoto = photoUri ?: existing?.photoThumbnailUri
+                        val mergedName = if (existing != null && existing.photoThumbnailUri != null && photoUri == null) {
+                            existing.displayName
+                        } else {
+                            displayName
+                        }
                         result[e164] = ContactInfo(
-                            displayName = displayName,
+                            displayName = mergedName,
                             e164Number = e164,
                             rawNumber = rawNumber,
+                            photoThumbnailUri = mergedPhoto,
                         )
                     }
                 }
             }
         }
         result
+    }
+
+    suspend fun getContactPhotoLookup(): ContactPhotoLookup = withContext(Dispatchers.IO) {
+        if (!hasReadContactsPermission()) return@withContext ContactPhotoLookup()
+        val contacts = getContactsByE164()
+        val byNumber = HashMap<String, String>(contacts.size * 2)
+        val byName = HashMap<String, String>(contacts.size)
+        for (info in contacts.values) {
+            val photo = info.photoThumbnailUri ?: continue
+            byNumber.putIfAbsent(info.e164Number, photo)
+            val cleanedRaw = info.rawNumber.replace(Regex("[^0-9+]"), "")
+            if (cleanedRaw.isNotBlank()) {
+                byNumber.putIfAbsent(cleanedRaw, photo)
+                val digits = cleanedRaw.trimStart('+')
+                if (digits.length >= 7) {
+                    byNumber.putIfAbsent(digits.takeLast(9), photo)
+                }
+            }
+            byName.putIfAbsent(info.displayName.trim().lowercase(), photo)
+        }
+        ContactPhotoLookup(byNormalizedNumber = byNumber, byDisplayNameLower = byName)
     }
 
     suspend fun lookupDisplayName(phoneNumber: String): String? {

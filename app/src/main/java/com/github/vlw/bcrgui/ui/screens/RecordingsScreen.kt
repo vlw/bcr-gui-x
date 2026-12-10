@@ -427,9 +427,14 @@ fun RecordingsScreen(
                                         val isPlayingThis = uiState.playbackState.currentUri == rec.audioUri &&
                                             uiState.playbackState.isPlaying
 
+                                        val contactPhotoUri = remember(rec.opName, rec.opNumber, uiState.contactPhotos) {
+                                            uiState.contactPhotos.resolve(rec.opName, rec.opNumber)
+                                        }
+
                                         RecordingCard(
                                             recording = rec,
                                             simName = uiState.simSlotNames[rec.simSlot],
+                                            contactPhotoUri = contactPhotoUri,
                                             shape = expressiveListItemShape(index, section.items.size),
                                             isExpanded = isExpanded,
                                             isCurrentlyPlaying = isPlayingThis,

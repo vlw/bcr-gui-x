@@ -157,6 +157,9 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
         if (results[Manifest.permission.READ_PHONE_STATE] == true) {
             viewModel.refreshSimNames()
         }
+        if (results[Manifest.permission.READ_CONTACTS] == true) {
+            viewModel.refreshContactPhotos()
+        }
     }
 
     val createEditContactLauncher = rememberLauncherForActivityResult(
@@ -175,6 +178,7 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
             add(Manifest.permission.READ_PHONE_STATE)
+            add(Manifest.permission.READ_CONTACTS)
         }
         startupPermissionsLauncher.launch(perms.toTypedArray())
     }

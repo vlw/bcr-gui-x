@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.vlw.bcrgui.BcrGuiApp
 import com.github.vlw.bcrgui.R
+import com.github.vlw.bcrgui.data.contacts.ContactPhotoLookup
 import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.CallDirection
 import com.github.vlw.bcrgui.data.model.Recording
@@ -80,6 +81,7 @@ data class MainUiState(
     val deleteProgress: DeleteProgress? = null,
     val playbackState: PlaybackState = PlaybackState(),
     val simSlotNames: Map<Int, String> = emptyMap(),
+    val contactPhotos: ContactPhotoLookup = ContactPhotoLookup(),
 ) {
     val activeRecording: Recording?
         get() = selectedRecordingUri?.let { uri -> flatItems.firstOrNull { it.audioUri == uri } }
@@ -114,6 +116,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isMultiSelect = MutableStateFlow(false)
     private val _deleteProgress = MutableStateFlow<DeleteProgress?>(null)
     private val _simSlotNames = MutableStateFlow<Map<Int, String>>(emptyMap())
+    private val _contactPhotos = MutableStateFlow(ContactPhotoLookup())
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
@@ -181,8 +184,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isMultiSelect,
         _multiSelectedUris,
         _simSlotNames,
-    ) { selUri, multi, multiSet, simNames ->
-        SelectionState(selUri, multi, multiSet, simNames)
+        _contactPhotos,
+    ) { selUri, multi, multiSet, simNames, photos ->
+        SelectionState(selUri, multi, multiSet, simNames, photos)
     }
 
     val uiState: StateFlow<MainUiState> = combine(
@@ -209,6 +213,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             deleteProgress = deleteProgress,
             playbackState = playbackState,
             simSlotNames = sel.simSlotNames,
+            contactPhotos = sel.contactPhotos,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -219,6 +224,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         player.ensureBound()
         refreshSimNames()
+        refreshContactPhotos()
         viewModelScope.launch {
             recordingsRepo.initializeIfReady()
         }
@@ -238,8 +244,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _simSlotNames.value = simSlotManager.getSimSlotNames()
     }
 
+    fun refreshContactPhotos() {
+        viewModelScope.launch {
+            _contactPhotos.value = contacts.getContactPhotoLookup()
+        }
+    }
+
     fun onAppResumed() {
         refreshSimNames()
+        refreshContactPhotos()
         viewModelScope.launch {
             recordingsRepo.initializeIfReady()
         }
@@ -594,5 +607,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val isMultiSelect: Boolean,
         val multiSelectedUris: Set<String>,
         val simSlotNames: Map<Int, String>,
+        val contactPhotos: ContactPhotoLookup,
     )
 }
