@@ -1,0 +1,454 @@
+package com.github.vlw.bcrgui.player
+
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.annotation.OptIn
+import androidx.compose.runtime.Immutable
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.amr.AmrExtractor
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import com.github.vlw.bcrgui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+@Immutable
+data class PlaybackState(
+    val currentUri: String? = null,
+    val title: String = "",
+    val isReady: Boolean = false,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val playbackSpeed: Float = 1.0f,
+    val isEarpieceActive: Boolean = false,
+    val manualEarpieceOverride: Boolean = false,
+    val error: String? = null,
+) {
+    val progressFraction: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@OptIn(UnstableApi::class)
+class AudioPlayerService : MediaSessionService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private lateinit var player: ExoPlayer
+    private var mediaSession: MediaSession? = null
+    private lateinit var audioManager: AudioManager
+    private lateinit var powerManager: PowerManager
+
+    private var sensorManager: SensorManager? = null
+    private var proximitySensor: Sensor? = null
+    private var proximityListener: SensorEventListener? = null
+    private var proximityWakeLock: PowerManager.WakeLock? = null
+    private var playWakeLock: PowerManager.WakeLock? = null
+
+    private var proximityEnabled: Boolean = true
+    private var keepAwakeEnabled: Boolean = true
+    private var isNearEar: Boolean = false
+    private var manualEarpiece: Boolean = false
+    private var positionTickerJob: Job? = null
+
+    private val _state = MutableStateFlow(PlaybackState())
+    val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private val binder = LocalBinder()
+
+    inner class LocalBinder : Binder() {
+        fun getService(): AudioPlayerService = this@AudioPlayerService
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setAmrExtractorFlags(AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
+        val mediaSourceFactory = ProgressiveMediaSource.Factory(
+            DefaultDataSource.Factory(applicationContext),
+            extractorsFactory,
+        )
+
+        player = ExoPlayer.Builder(applicationContext)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+
+        player.addListener(playerListener)
+        applyAudioOutput(useEarpiece = false)
+
+        val sessionActivityIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        mediaSession = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivityIntent)
+            .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+
+    override fun onBind(intent: Intent?): IBinder {
+        val superBinder = super.onBind(intent)
+        return if (intent?.action == ACTION_LOCAL_BIND) binder else (superBinder ?: binder)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!player.isPlaying) {
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        positionTickerJob?.cancel()
+        unregisterProximitySensor()
+        releasePlayWakeLock()
+        resetAudioRouting()
+        mediaSession?.release()
+        mediaSession = null
+        player.removeListener(playerListener)
+        player.release()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    fun loadAndOptionallyPlay(
+        uriStr: String,
+        title: String,
+        subtitle: String,
+        playbackSpeed: Float,
+        enableProximityEarpiece: Boolean,
+        keepAwake: Boolean,
+        autoPlay: Boolean,
+    ) {
+        proximityEnabled = enableProximityEarpiece
+        keepAwakeEnabled = keepAwake
+
+        val mediaItem = MediaItem.Builder()
+            .setUri(Uri.parse(uriStr))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(subtitle)
+                    .build()
+            )
+            .build()
+
+        _state.update {
+            it.copy(
+                currentUri = uriStr,
+                title = title,
+                isReady = false,
+                isPlaying = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                playbackSpeed = playbackSpeed,
+                error = null,
+            )
+        }
+
+        player.setMediaItem(mediaItem)
+        player.setPlaybackSpeed(playbackSpeed)
+        player.prepare()
+        if (autoPlay) {
+            player.play()
+        } else {
+            player.pause()
+        }
+    }
+
+    fun play() {
+        if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0L)
+        }
+        player.play()
+    }
+
+    fun pause() {
+        player.pause()
+    }
+
+    fun togglePlayPause() {
+        if (player.isPlaying) pause() else play()
+    }
+
+    fun seekTo(positionMs: Long) {
+        val clamped = positionMs.coerceIn(0L, player.duration.coerceAtLeast(0L))
+        player.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        seekTo(player.currentPosition + deltaMs)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        _state.update { it.copy(playbackSpeed = speed) }
+    }
+
+    fun toggleManualEarpiece() {
+        manualEarpiece = !manualEarpiece
+        updateEffectiveAudioOutput()
+    }
+
+    fun updatePreferences(enableProximityEarpiece: Boolean, keepAwake: Boolean) {
+        proximityEnabled = enableProximityEarpiece
+        keepAwakeEnabled = keepAwake
+        if (player.isPlaying) {
+            if (proximityEnabled) registerProximitySensor() else unregisterProximitySensor()
+            if (keepAwakeEnabled) acquirePlayWakeLock() else releasePlayWakeLock()
+        }
+        updateEffectiveAudioOutput()
+    }
+
+    fun unload() {
+        positionTickerJob?.cancel()
+        player.stop()
+        player.clearMediaItems()
+        unregisterProximitySensor()
+        releasePlayWakeLock()
+        manualEarpiece = false
+        isNearEar = false
+        resetAudioRouting()
+        _state.value = PlaybackState()
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_READY -> {
+                    val dur = player.duration.coerceAtLeast(0L)
+                    _state.update {
+                        it.copy(
+                            isReady = true,
+                            durationMs = dur,
+                            positionMs = player.currentPosition.coerceAtLeast(0L),
+                            error = null,
+                        )
+                    }
+                }
+                Player.STATE_ENDED -> {
+                    player.pause()
+                    player.seekTo(0L)
+                    _state.update { it.copy(isPlaying = false, positionMs = 0L) }
+                }
+                else -> Unit
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update {
+                it.copy(
+                    isPlaying = isPlaying,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = player.duration.coerceAtLeast(it.durationMs),
+                )
+            }
+            if (isPlaying) {
+                startPositionTicker()
+                if (keepAwakeEnabled) acquirePlayWakeLock()
+                if (proximityEnabled) registerProximitySensor()
+                updateEffectiveAudioOutput()
+            } else {
+                positionTickerJob?.cancel()
+                releasePlayWakeLock()
+                unregisterProximitySensor()
+                if (!manualEarpiece) {
+                    resetAudioRouting()
+                }
+            }
+        }
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            _state.update {
+                it.copy(
+                    isPlaying = false,
+                    error = error.localizedMessage ?: "Playback error",
+                )
+            }
+        }
+    }
+
+    private fun startPositionTicker() {
+        positionTickerJob?.cancel()
+        positionTickerJob = serviceScope.launch {
+            while (isActive && player.isPlaying) {
+                _state.update {
+                    it.copy(
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        durationMs = player.duration.coerceAtLeast(it.durationMs),
+                    )
+                }
+                delay(50L)
+            }
+        }
+    }
+
+    private fun updateEffectiveAudioOutput() {
+        val useEarpiece = manualEarpiece || (proximityEnabled && isNearEar)
+        applyAudioOutput(useEarpiece)
+        _state.update {
+            it.copy(
+                isEarpieceActive = useEarpiece,
+                manualEarpieceOverride = manualEarpiece,
+            )
+        }
+    }
+
+    @SuppressLint("WakelockTimeout")
+    private fun applyAudioOutput(useEarpiece: Boolean) {
+        if (useEarpiece) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_VOICE_COMMUNICATION)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build()
+            player.setAudioAttributes(attrs, false)
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val earpiece = audioManager.availableCommunicationDevices
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                if (earpiece != null) {
+                    audioManager.setCommunicationDevice(earpiece)
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = false
+            }
+
+            if (isNearEar && player.isPlaying) {
+                acquireProximityScreenOffLock()
+            }
+        } else {
+            releaseProximityScreenOffLock()
+            val attrs = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build()
+            player.setAudioAttributes(attrs, true)
+            resetAudioRouting()
+        }
+    }
+
+    private fun resetAudioRouting() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { audioManager.clearCommunicationDevice() }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.isSpeakerphoneOn = true
+        }
+        audioManager.mode = AudioManager.MODE_NORMAL
+    }
+
+    private fun registerProximitySensor() {
+        val sensor = proximitySensor ?: return
+        if (proximityListener != null) return
+
+        val maxRange = sensor.maximumRange
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val near = event.values[0] < maxRange
+                if (near != isNearEar) {
+                    isNearEar = near
+                    updateEffectiveAudioOutput()
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        proximityListener = listener
+        sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    private fun unregisterProximitySensor() {
+        proximityListener?.let { sensorManager?.unregisterListener(it) }
+        proximityListener = null
+        isNearEar = false
+        releaseProximityScreenOffLock()
+    }
+
+    private fun acquirePlayWakeLock() {
+        if (playWakeLock == null) {
+            playWakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "BcrGui::PlaybackWakeLock"
+            )
+        }
+        if (playWakeLock?.isHeld == false) {
+            playWakeLock?.acquire(4 * 60 * 60 * 1000L)
+        }
+    }
+
+    private fun releasePlayWakeLock() {
+        if (playWakeLock?.isHeld == true) {
+            playWakeLock?.release()
+        }
+    }
+
+    private fun acquireProximityScreenOffLock() {
+        if (proximityWakeLock == null) {
+            proximityWakeLock = runCatching {
+                powerManager.newWakeLock(
+                    PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                    "BcrGui::ProximityWakeLock"
+                )
+            }.getOrNull()
+        }
+        if (proximityWakeLock?.isHeld == false) {
+            proximityWakeLock?.acquire(4 * 60 * 60 * 1000L)
+        }
+    }
+
+    private fun releaseProximityScreenOffLock() {
+        if (proximityWakeLock?.isHeld == true) {
+            proximityWakeLock?.release()
+        }
+    }
+
+    companion object {
+        const val ACTION_LOCAL_BIND = "com.github.vlw.bcrgui.ACTION_LOCAL_BIND"
+    }
+}

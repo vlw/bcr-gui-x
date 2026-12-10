@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BCR GUI 2</string>
+
+    <!-- Navigation -->
+    <string name="nav_recordings">Записи</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_about">О приложении</string>
+    <string name="cd_back">Назад</string>
+    <string name="cd_close">Закрыть</string>
+
+    <!-- Main screen -->
+    <string name="search_placeholder">Поиск по имени или номеру…</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_incoming">Входящие</string>
+    <string name="filter_outgoing">Исходящие</string>
+    <string name="filter_conference">Конференции</string>
+
+    <string name="sort_date_desc">Сначала новые</string>
+    <string name="sort_date_asc">Сначала старые</string>
+    <string name="sort_duration_desc">Сначала длинные</string>
+    <string name="sort_duration_asc">Сначала короткие</string>
+
+    <string name="group_today">Сегодня</string>
+    <string name="group_yesterday">Вчера</string>
+    <string name="group_this_week">На этой неделе</string>
+    <string name="group_unknown_date">Без даты</string>
+
+    <string name="empty_select_folder_title">Выберите папку с записями</string>
+    <string name="empty_select_folder_desc">Предоставьте доступ к папке, куда BCR (или другой диктофон звонков) сохраняет аудиофайлы. Root и интернет не требуются.</string>
+    <string name="action_select_folder">Выбрать папку</string>
+
+    <string name="empty_no_recordings_title">Записей пока нет</string>
+    <string name="empty_no_recordings_desc">Потяните вниз для обновления или выберите другую папку в настройках.</string>
+    <string name="empty_no_matches_title">Ничего не найдено</string>
+    <string name="empty_no_matches_desc">Попробуйте очистить поиск или фильтр направления.</string>
+    <string name="action_clear_filters">Сбросить фильтры</string>
+    <string name="action_refresh">Обновить</string>
+
+    <string name="selected_count">Выбрано: %1$d</string>
+    <string name="recordings_count_summary">%1$d записей • %2$s</string>
+    <string name="scanning_progress">Сканирование %1$d / %2$d…</string>
+    <string name="deleting_progress">Удаление %1$d / %2$d…</string>
+
+    <!-- Recording details & actions -->
+    <string name="detail_phone_number">Номер</string>
+    <string name="detail_format">Формат</string>
+    <string name="detail_size">Размер</string>
+    <string name="detail_file">Файл</string>
+    <string name="detail_sim">SIM %1$d</string>
+
+    <string name="action_edit">Изменить</string>
+    <string name="action_share">Поделиться</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_copy_number">Скопировать номер</string>
+    <string name="action_select_all">Выбрать все</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_ok">ОК</string>
+
+    <!-- Edit bottom sheet & dialogs -->
+    <string name="edit_sheet_title">Действия с записью</string>
+    <string name="edit_rename_caller">Изменить имя собеседника</string>
+    <string name="edit_copy_phone">Скопировать номер телефона</string>
+    <string name="edit_add_edit_contact">Добавить / изменить контакт</string>
+    <string name="edit_search_contact">Найти в контактах</string>
+
+    <string name="rename_dialog_title">Изменить имя</string>
+    <string name="rename_dialog_label">Имя собеседника</string>
+    <string name="rename_apply_all">Применить ко всем записям с этим номером</string>
+
+    <string name="delete_confirm_title">Удалить запись?</string>
+    <string name="delete_confirm_title_plural">Удалить %1$d записей?</string>
+    <string name="delete_confirm_text">Аудиофайлы и сопутствующие JSON-метаданные будут удалены с устройства безвозвратно.</string>
+
+    <string name="contact_found_title">Контакт найден</string>
+    <string name="contact_found_message">Установить «%1$s» для всех записей с номером %2$s?</string>
+    <string name="contact_not_found_title">Контакт не найден</string>
+    <string name="contact_not_found_message">В контактах нет записей с этим номером. Создать новый контакт?</string>
+    <string name="contact_create">Создать контакт</string>
+    <string name="contacts_perm_title">Нужен доступ к контактам</string>
+    <string name="contacts_perm_message">Разрешите доступ к контактам, чтобы автоматически подставлять имена собеседников.</string>
+    <string name="contacts_open_settings">Настройки приложения</string>
+
+    <string name="snack_copied">Номер скопирован</string>
+    <string name="snack_deleted">Удалено записей: %1$d</string>
+    <string name="snack_intent_not_found">Запись не найдена в выбранной папке</string>
+    <string name="snack_exported">Настройки экспортированы</string>
+    <string name="snack_imported">Настройки импортированы</string>
+    <string name="snack_import_error">Некорректный файл настроек</string>
+
+    <!-- Player -->
+    <string name="cd_play">Воспроизвести</string>
+    <string name="cd_pause">Пауза</string>
+    <string name="cd_previous">Предыдущая запись</string>
+    <string name="cd_next">Следующая запись</string>
+    <string name="cd_rewind">Назад</string>
+    <string name="cd_forward">Вперёд</string>
+    <string name="cd_earpiece">Переключить динамик</string>
+    <string name="output_earpiece">Разговорный</string>
+    <string name="output_speaker">Громкая связь</string>
+
+    <!-- Settings -->
+    <string name="settings_section_storage">Хранилище и парсинг</string>
+    <string name="settings_recordings_dir">Папка с записями</string>
+    <string name="settings_recordings_dir_empty">Не выбрана</string>
+    <string name="settings_filename_pattern">Шаблон имён файлов</string>
+    <string name="settings_filename_pattern_desc">Используется, если у записи нет JSON-метаданных BCR</string>
+    <string name="settings_rescan">Пересканировать всё</string>
+    <string name="settings_rescan_desc">Заново прочитать файлы, метаданные и имена из контактов</string>
+
+    <string name="settings_section_appearance">Внешний вид</string>
+    <string name="settings_theme">Тема</string>
+    <string name="settings_theme_system">Как в системе</string>
+    <string name="settings_theme_light">Светлая</string>
+    <string name="settings_theme_dark">Тёмная</string>
+    <string name="settings_dynamic_color">Динамические цвета (Material You)</string>
+    <string name="settings_dynamic_color_desc">Подстраивать акценты под обои системы</string>
+    <string name="settings_amoled_black">Чисто чёрная тема (AMOLED)</string>
+    <string name="settings_amoled_black_desc">Использовать абсолютно чёрный фон в тёмной теме</string>
+    <string name="settings_language">Язык</string>
+    <string name="settings_language_system">Как в системе</string>
+    <string name="settings_sort_mode">Сортировка по умолчанию</string>
+
+    <string name="settings_section_player">Аудиоплеер</string>
+    <string name="settings_seek_time">Шаг перемотки</string>
+    <string name="settings_earpiece">Разговорный динамик</string>
+    <string name="settings_earpiece_desc">Переключать звук в разговорный динамик и гасить экран у уха</string>
+    <string name="settings_keep_awake">Не выключать экран</string>
+    <string name="settings_keep_awake_desc">Держать экран включённым во время воспроизведения</string>
+
+    <string name="settings_section_backup">Резервная копия</string>
+    <string name="settings_export">Экспорт настроек</string>
+    <string name="settings_export_desc">Поделиться JSON-файлом настроек</string>
+    <string name="settings_import">Импорт настроек</string>
+    <string name="settings_import_desc">Загрузить настройки из JSON-файла</string>
+
+    <!-- Pattern editor -->
+    <string name="pattern_editor_title">Шаблон имён файлов</string>
+    <string name="pattern_presets">Готовые пресеты</string>
+    <string name="pattern_regex_label">Выражение шаблона</string>
+    <string name="pattern_test_label">Имя файла для теста</string>
+    <string name="pattern_test_result">Результат разбора</string>
+    <string name="pattern_invalid">Некорректный шаблон: %1$s</string>
+    <string name="pattern_rescan_prompt">Пересканировать записи без JSON-метаданных по новому шаблону?</string>
+
+    <!-- About -->
+    <string name="about_tagline">Ультрабыстрый нативный Kotlin-клиент для BCR (Basic Call Recorder) на Jetpack Compose и Material 3 Expressive.</string>
+    <string name="about_version">Версия</string>
+    <string name="about_fork_info">Форк и реврайт</string>
+    <string name="about_fork_value">vlw/bcr-gui (нативный Material 3 Expressive)</string>
+    <string name="about_upstream">Оригинальный проект</string>
+    <string name="about_upstream_value">Claudio Nicora — nicorac/bcr-gui</string>
+    <string name="about_bcr">Basic Call Recorder</string>
+    <string name="about_bcr_value">Andrew Gunnerson — chenxiaolong/BCR</string>
+    <string name="about_license">Лицензия</string>
+    <string name="about_license_value">GNU General Public License v3.0</string>
+</resources>
