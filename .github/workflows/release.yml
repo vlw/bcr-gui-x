@@ -143,22 +143,31 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
           APK_NAME="${{ steps.verify.outputs.apk_name }}"
           APK_PATH="${{ steps.verify.outputs.apk_path }}"
           APK_SHA256="${{ steps.verify.outputs.apk_sha256 }}"
           APK_SIZE="${{ steps.verify.outputs.apk_size }}"
           CERT_SHA256="${{ steps.verify.outputs.cert_sha256 }}"
 
-          cat > "$RUNNER_TEMP/release_notes.md" <<EOF
-          ## BCR GUI X ${TAG}
+          CHANGELOG_SECTION="$(python3 - "$VERSION_NAME" <<'PY'
+          import re, sys
+          ver = re.escape(sys.argv[1])
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^##\s+Version\s+{ver}\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text, re.M | re.S)
+          print(m.group(1).strip() if m else "")
+          PY
+          )"
 
-          Native Kotlin + Jetpack Compose + Material 3 Expressive companion app for [BCR (Basic Call Recorder)](https://github.com/chenxiaolong/BCR) and other Android call recorders.
-
-          ### Highlights
-          - **100% Native Kotlin & Material 3 Expressive** — instant startup, 120Hz scrolling, Dynamic Color, Light / Dark / Pure Black AMOLED themes, native Android Activity transitions & Predictive Back.
-          - **Expressive Audio Player** — zero-lag 120Hz wavy seekbar, tactile \`0.5×–2.5×\` speed ruler (\`0.1\` + \`0.25\` steps with haptics), persistent 3-way audio output selector (\`Auto / Speaker / Earpiece\`), Media3 ExoPlayer & \`MediaSessionService\`.
-          - **Rich Metadata & Contacts** — technical audio specs (\`OPUS · Stereo · 128 kbps · 48 kHz\`), real SIM carrier names, circular contact avatars / initials / unsigned icons, inline direction indicators, direction filter chips, instant search, and \`.bcr-gui-database.json\` v2 compatibility.
-          - **Modern Adaptive & Monochrome Icon** — Material 3 Expressive launcher icon with themed/monochrome support.
+          {
+            echo "## BCR GUI X ${TAG}"
+            echo ""
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              echo "$CHANGELOG_SECTION"
+            else
+              echo "Verified native Kotlin & Material 3 Expressive release of BCR GUI X."
+            fi
+            cat <<EOF
 
           ### Verification & Integrity
 
@@ -179,6 +188,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           \`\`\`
           EOF
+          } > "$RUNNER_TEMP/release_notes.md"
 
           EXTRA_FLAGS=()
           if [ "${{ steps.meta.outputs.is_prerelease }}" = "true" ]; then

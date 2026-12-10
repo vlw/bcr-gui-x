@@ -1,5 +1,14 @@
 # Version history
 
+## Version 2.0.1 (2026-12-10)
+
+New features:
+
+* Automatic update checker against GitHub Releases (`vlw/bcr-gui-x`) with configurable startup check & background auto-download toggles in Settings
+* Automatic SHA-256 verification against release `SHA256SUMS.txt` before triggering the native Android APK installer
+* Material 3 Expressive update banner with wavy download progress and bottom sheet displaying in-app release notes + direct button to open the full changelog on GitHub
+* Added "Releases & Changelog" entry in About screen
+
 ## Version 2.0.0 (2026-12-10) — BCR GUI X
 
 Complete 100% native rewrite in **Kotlin + Jetpack Compose + Material 3 Expressive**, replacing the Ionic / Angular / Capacitor WebView stack.

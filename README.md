@@ -98,6 +98,7 @@
 - **Rich Contact Badges** — circular contact thumbnails (LRU-cached), deterministic Material 3 tonal initials for named contacts, and a clean person glyph for unsigned numbers, with inline colored call direction arrows.
 - **Instant Filtering & Search** — zero-lag `TextFieldState` search bar, direction filter chips (`All`, `Incoming`, `Outgoing`, `Conference`), and sorting by date or duration.
 - **Batch & Contact Actions** — multi-select floating toolbar for batch share/delete, E.164 contact lookup, caller rename (single or all recordings for a number), create/edit Android contact, and JSON settings export/import.
+- **Built-in Verified Auto-Updater** — checks GitHub Releases automatically, downloads updates in background with SHA-256 verification against `SHA256SUMS.txt`, previews release notes, and links directly to the GitHub changelog.
 - **Localized** — English and Russian (`en` / `ru`).
 
 ---
@@ -142,12 +143,12 @@ Every official release on [GitHub Releases](https://github.com/vlw/bcr-gui-x/rel
   ```
 - **Verify SLSA Build Provenance:**
   ```bash
-  gh attestation verify BCR-GUI-X-v2.0.0-release.apk --repo vlw/bcr-gui-x
+  gh attestation verify BCR-GUI-X-v2.0.1-release.apk --repo vlw/bcr-gui-x
   ```
 - **Verify APK Signature & Checksum:**
   ```bash
   sha256sum -c SHA256SUMS.txt
-  apksigner verify --verbose --print-certs BCR-GUI-X-v2.0.0-release.apk
+  apksigner verify --verbose --print-certs BCR-GUI-X-v2.0.1-release.apk
   ```
 
 ---
