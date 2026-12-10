@@ -30,7 +30,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMade
+import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PersonSearch
@@ -717,35 +721,34 @@ private fun SearchAndFiltersBar(
         }
 
         val filters = listOf(
-            DirectionFilter.ALL to R.string.filter_all,
-            DirectionFilter.INCOMING to R.string.filter_incoming,
-            DirectionFilter.OUTGOING to R.string.filter_outgoing,
-            DirectionFilter.CONFERENCE to R.string.filter_conference,
+            Triple(DirectionFilter.ALL, R.string.filter_all, Icons.Rounded.Call),
+            Triple(DirectionFilter.INCOMING, R.string.filter_incoming, Icons.AutoMirrored.Rounded.CallReceived),
+            Triple(DirectionFilter.OUTGOING, R.string.filter_outgoing, Icons.AutoMirrored.Rounded.CallMade),
+            Triple(DirectionFilter.CONFERENCE, R.string.filter_conference, Icons.Rounded.Groups),
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(filters.size) { index ->
-                val (filter, labelRes) = filters[index]
+                val (filter, labelRes, icon) = filters[index]
                 val selected = directionFilter == filter
                 FilterChip(
                     selected = selected,
                     onClick = { onDirectionFilterChange(filter) },
                     label = { Text(stringResource(labelRes)) },
-                    leadingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    } else null,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    },
                     shape = CircleShape,
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                 )
             }
