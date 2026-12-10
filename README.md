@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="BCR GUI X icon" width="112" />
+<img src="docs/icon.avif" alt="BCR GUI X icon" width="112" />
 
 # BCR GUI X
 
