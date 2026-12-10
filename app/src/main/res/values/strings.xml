@@ -48,6 +48,11 @@
     <string name="detail_size">Size</string>
     <string name="detail_file">File</string>
     <string name="detail_sim">SIM %1$d</string>
+    <string name="audio_mono">Mono</string>
+    <string name="audio_stereo">Stereo</string>
+    <string name="audio_channels">%1$d ch</string>
+    <string name="audio_kbps">%1$d kbps</string>
+    <string name="audio_khz">%1$s kHz</string>
 
     <string name="action_edit">Edit</string>
     <string name="action_share">Share</string>
@@ -97,8 +102,12 @@
     <string name="cd_rewind">Rewind</string>
     <string name="cd_forward">Forward</string>
     <string name="cd_earpiece">Switch audio output</string>
+    <string name="output_auto">Auto</string>
     <string name="output_earpiece">Earpiece</string>
     <string name="output_speaker">Speaker</string>
+    <string name="output_auto_desc">Auto (proximity sensor)</string>
+    <string name="output_speaker_desc">Speaker only (no proximity sensor)</string>
+    <string name="output_earpiece_desc">Earpiece always</string>
 
     <!-- Settings -->
     <string name="settings_section_storage">Storage &amp; Parsing</string>
@@ -124,7 +133,7 @@
 
     <string name="settings_section_player">Audio Player</string>
     <string name="settings_seek_time">Skip interval</string>
-    <string name="settings_earpiece">Proximity earpiece</string>
+    <string name="settings_earpiece">Audio output</string>
     <string name="settings_earpiece_desc">Route audio to earpiece and turn off screen near ear</string>
     <string name="settings_keep_awake">Keep screen on</string>
     <string name="settings_keep_awake_desc">Prevent screen from turning off during playback</string>

@@ -108,11 +108,38 @@ object Formatters {
         }
     }
 
+    fun formatChannels(context: Context, channelCount: Int): String? = when {
+        channelCount == 1 -> context.getString(R.string.audio_mono)
+        channelCount == 2 -> context.getString(R.string.audio_stereo)
+        channelCount > 2 -> context.getString(R.string.audio_channels, channelCount)
+        else -> null
+    }
+
+    fun formatBitrate(context: Context, bitrateBps: Int): String? {
+        if (bitrateBps <= 0) return null
+        val kbps = kotlin.math.round(bitrateBps / 1000.0).toInt().coerceAtLeast(1)
+        return context.getString(R.string.audio_kbps, kbps)
+    }
+
+    fun formatSampleRate(context: Context, sampleRateHz: Int): String? {
+        if (sampleRateHz <= 0) return null
+        val khz = sampleRateHz / 1000.0
+        val valueStr = if (sampleRateHz % 1000 == 0) {
+            (sampleRateHz / 1000).toString()
+        } else {
+            String.format(Locale.getDefault(), "%.1f", khz)
+        }
+        return context.getString(R.string.audio_khz, valueStr)
+    }
+
     fun formatSpeed(speed: Float): String {
+        val hundredths = kotlin.math.round(speed * 100f).toInt()
+        val whole = hundredths / 100
+        val frac = hundredths % 100
         return when {
-            speed == speed.toInt().toFloat() -> "${speed.toInt()}×"
-            (speed * 10f) == (speed * 10f).toInt().toFloat() -> String.format(Locale.US, "%.1f×", speed)
-            else -> String.format(Locale.US, "%.2f×", speed)
+            frac == 0 -> "${whole}×"
+            frac % 10 == 0 -> "$whole.${frac / 10}×"
+            else -> String.format(Locale.US, "%d.%02d×", whole, frac)
         }
     }
 }

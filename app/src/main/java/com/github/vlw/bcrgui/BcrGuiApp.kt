@@ -5,6 +5,7 @@ import com.github.vlw.bcrgui.data.contacts.ContactsManager
 import com.github.vlw.bcrgui.data.repository.RecordingsRepository
 import com.github.vlw.bcrgui.data.saf.SafStorageManager
 import com.github.vlw.bcrgui.data.settings.SettingsRepository
+import com.github.vlw.bcrgui.data.sim.SimSlotManager
 import com.github.vlw.bcrgui.player.PlaybackController
 
 class BcrGuiApp : Application() {
@@ -14,6 +15,8 @@ class BcrGuiApp : Application() {
     lateinit var safStorageManager: SafStorageManager
         private set
     lateinit var contactsManager: ContactsManager
+        private set
+    lateinit var simSlotManager: SimSlotManager
         private set
     lateinit var recordingsRepository: RecordingsRepository
         private set
@@ -25,6 +28,7 @@ class BcrGuiApp : Application() {
         settingsRepository = SettingsRepository(this)
         safStorageManager = SafStorageManager(this)
         contactsManager = ContactsManager(this)
+        simSlotManager = SimSlotManager(this)
         recordingsRepository = RecordingsRepository(
             context = this,
             saf = safStorageManager,

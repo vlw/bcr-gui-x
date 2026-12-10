@@ -47,6 +47,17 @@ enum class ThemeMode(val key: String) {
     }
 }
 
+enum class AudioOutputMode(val key: String) {
+    AUTO("auto"),
+    SPEAKER("speaker"),
+    EARPIECE("earpiece");
+
+    companion object {
+        fun fromKey(key: String?): AudioOutputMode =
+            entries.firstOrNull { it.key == key } ?: AUTO
+    }
+}
+
 @Immutable
 @Serializable
 data class Recording(
@@ -61,8 +72,13 @@ data class Recording(
     val simSlot: Int = 0,
     val filesize: Long = 0L,
     val mimeType: String = "",
+    val sampleRate: Int = 0,
+    val channelCount: Int = 0,
+    val bitrate: Int = 0,
     val audioFile: String? = null, // v1 legacy field migration support
 ) {
+    val hasAudioTechDetails: Boolean
+        get() = sampleRate > 0 && channelCount > 0 && bitrate > 0
     val callDirection: CallDirection
         get() = CallDirection.fromRaw(direction)
 
@@ -121,10 +137,14 @@ data class BcrOutputFormat(
     val type: String? = null,
     @SerialName("mime_type_container") val mimeTypeContainer: String? = null,
     @SerialName("mime_type_audio") val mimeTypeAudio: String? = null,
+    @SerialName("parameter_type") val parameterType: String? = null,
+    val parameter: Long? = null,
 )
 
 @Serializable
 data class BcrOutputRecording(
+    @SerialName("sample_rate") val sampleRate: Int? = null,
+    @SerialName("channel_count") val channelCount: Int? = null,
     @SerialName("duration_secs_total") val durationSecsTotal: Double? = null,
     @SerialName("duration_secs_encoded") val durationSecsEncoded: Double? = null,
 )

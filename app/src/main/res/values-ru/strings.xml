@@ -48,6 +48,11 @@
     <string name="detail_size">Размер</string>
     <string name="detail_file">Файл</string>
     <string name="detail_sim">SIM %1$d</string>
+    <string name="audio_mono">Моно</string>
+    <string name="audio_stereo">Стерео</string>
+    <string name="audio_channels">%1$d кан.</string>
+    <string name="audio_kbps">%1$d кбит/с</string>
+    <string name="audio_khz">%1$s кГц</string>
 
     <string name="action_edit">Изменить</string>
     <string name="action_share">Поделиться</string>
@@ -96,9 +101,13 @@
     <string name="cd_next">Следующая запись</string>
     <string name="cd_rewind">Назад</string>
     <string name="cd_forward">Вперёд</string>
-    <string name="cd_earpiece">Переключить динамик</string>
-    <string name="output_earpiece">Разговорный</string>
-    <string name="output_speaker">Громкая связь</string>
+    <string name="cd_earpiece">Переключить вывод звука</string>
+    <string name="output_auto">Авто</string>
+    <string name="output_earpiece">Ухо</string>
+    <string name="output_speaker">Динамик</string>
+    <string name="output_auto_desc">Авто (датчик приближения)</string>
+    <string name="output_speaker_desc">Только динамик (без датчика приближения)</string>
+    <string name="output_earpiece_desc">Всегда в разговорный динамик (ухо)</string>
 
     <!-- Settings -->
     <string name="settings_section_storage">Хранилище и парсинг</string>
@@ -124,7 +133,7 @@
 
     <string name="settings_section_player">Аудиоплеер</string>
     <string name="settings_seek_time">Шаг перемотки</string>
-    <string name="settings_earpiece">Разговорный динамик</string>
+    <string name="settings_earpiece">Вывод звука</string>
     <string name="settings_earpiece_desc">Переключать звук в разговорный динамик и гасить экран у уха</string>
     <string name="settings_keep_awake">Не выключать экран</string>
     <string name="settings_keep_awake_desc">Держать экран включённым во время воспроизведения</string>

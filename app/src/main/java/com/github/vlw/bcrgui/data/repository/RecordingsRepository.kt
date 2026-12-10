@@ -1,6 +1,8 @@
 package com.github.vlw.bcrgui.data.repository
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.github.vlw.bcrgui.data.contacts.ContactsManager
@@ -150,6 +152,12 @@ class RecordingsRepository(
                                         filesize = file.size,
                                         mimeType = file.mimeType.ifBlank { existing.mimeType },
                                     )
+                                    if (metaEntry != null && !updated.hasAudioTechDetails) {
+                                        val parsedJson = readBcrMetadata(metaEntry.uri)
+                                        if (parsedJson != null) {
+                                            updated = applyAudioTechFromMetadata(updated, parsedJson)
+                                        }
+                                    }
                                     if (updated.metadataUri == null && forceFilenameParse) {
                                         val parsed = FilenamePatternParser.extractMetadata(file.displayName, compiledPattern)
                                         updated = applyMetadata(updated, parsed)
@@ -246,7 +254,34 @@ class RecordingsRepository(
         val idx = current.indexOfFirst { it.audioUri == audioUri }
         if (idx < 0 || current[idx].duration == durationSeconds) return@withContext
         val mutable = current.toMutableList()
-        mutable[idx] = mutable[idx].copy(duration = durationSeconds)
+        val rec = mutable[idx]
+        val computedBitrate = if (rec.bitrate <= 0 && rec.filesize > 0L) {
+            ((rec.filesize * 8L) / durationSeconds).toInt()
+        } else {
+            rec.bitrate
+        }
+        mutable[idx] = rec.copy(duration = durationSeconds, bitrate = computedBitrate)
+        _recordings.value = mutable
+        val dirUri = settingsRepo.current().recordingsDirectoryUri
+        if (dirUri.isNotBlank()) {
+            saveDbInternal(dirUri, mutable)
+        }
+    }
+
+    /**
+     * Populates missing audio tech specs (sampleRate, channelCount, bitrate, duration)
+     * from BCR JSON metadata and/or native MediaExtractor on demand.
+     */
+    suspend fun ensureAudioTechDetails(recording: Recording) = withContext(Dispatchers.IO) {
+        if (recording.hasAudioTechDetails && recording.duration > 0) return@withContext
+        val enriched = probeAudioTechDetails(recording)
+        if (enriched == recording) return@withContext
+
+        val current = _recordings.value
+        val idx = current.indexOfFirst { it.audioUri == recording.audioUri }
+        if (idx < 0) return@withContext
+        val mutable = current.toMutableList()
+        mutable[idx] = enriched
         _recordings.value = mutable
         val dirUri = settingsRepo.current().recordingsDirectoryUri
         if (dirUri.isNotBlank()) {
@@ -318,6 +353,12 @@ class RecordingsRepository(
         }
     }
 
+    private suspend fun readBcrMetadata(metadataUri: String): BcrRecordingMetadata? {
+        return saf.readText(metadataUri)?.let { rawJson ->
+            runCatching { json.decodeFromString<BcrRecordingMetadata>(rawJson) }.getOrNull()
+        }
+    }
+
     private suspend fun buildRecording(
         file: SafFileEntry,
         metaFile: SafFileEntry?,
@@ -334,18 +375,42 @@ class RecordingsRepository(
             mimeType = file.mimeType,
         )
 
-        val parsedMeta: BcrRecordingMetadata? = if (metaFile != null) {
-            saf.readText(metaFile.uri)?.let { rawJson ->
-                runCatching { json.decodeFromString<BcrRecordingMetadata>(rawJson) }.getOrNull()
-            }
-        } else {
-            null
-        }
+        val parsedMeta: BcrRecordingMetadata? = metaFile?.let { readBcrMetadata(it.uri) }
 
         val effectiveMeta = parsedMeta
             ?: FilenamePatternParser.extractMetadata(file.displayName, compiledPattern)
 
         return applyMetadata(base, effectiveMeta)
+    }
+
+    private fun extractBcrBitrateBps(meta: BcrRecordingMetadata, filesize: Long, durationSec: Int): Int {
+        val fmt = meta.output?.format
+        if (fmt?.parameterType.equals("bitrate", ignoreCase = true)) {
+            val param = fmt?.parameter ?: 0L
+            if (param > 0L) {
+                return (if (param < 1000L) param * 1000L else param).toInt()
+            }
+        }
+        return if (filesize > 0L && durationSec > 0) {
+            ((filesize * 8L) / durationSec).toInt()
+        } else {
+            0
+        }
+    }
+
+    private fun applyAudioTechFromMetadata(base: Recording, meta: BcrRecordingMetadata): Recording {
+        val durationSec = meta.output?.recording?.durationSecsTotal?.roundToInt()
+            ?: meta.output?.recording?.durationSecsEncoded?.roundToInt()
+            ?: base.duration
+        val sampleRate = meta.output?.recording?.sampleRate?.takeIf { it > 0 } ?: base.sampleRate
+        val channelCount = meta.output?.recording?.channelCount?.takeIf { it > 0 } ?: base.channelCount
+        val bitrate = extractBcrBitrateBps(meta, base.filesize, durationSec).takeIf { it > 0 } ?: base.bitrate
+        return base.copy(
+            duration = durationSec,
+            sampleRate = sampleRate,
+            channelCount = channelCount,
+            bitrate = bitrate,
+        )
     }
 
     private fun applyMetadata(base: Recording, meta: BcrRecordingMetadata): Recording {
@@ -363,14 +428,10 @@ class RecordingsRepository(
                 ?: opNumber
         } ?: base.opName
 
-        val durationSec = meta.output?.recording?.durationSecsTotal?.roundToInt()
-            ?: meta.output?.recording?.durationSecsEncoded?.roundToInt()
-            ?: base.duration
-
-        return base.copy(
+        val withAudioTech = applyAudioTechFromMetadata(base, meta)
+        return withAudioTech.copy(
             direction = meta.direction ?: "",
             simSlot = meta.simSlot ?: 0,
-            duration = durationSec,
             date = meta.timestampUnixMs?.takeIf { it > 0L } ?: base.date,
             opNumber = opNumber,
             opName = opName,
@@ -387,55 +448,118 @@ class RecordingsRepository(
     private fun startBackgroundDurationExtraction(directoryUri: String) {
         durationJob?.cancel()
         durationJob = scope.launch {
-            val missing = _recordings.value.filter { it.duration <= 0 }
+            val missing = _recordings.value.filter { it.duration <= 0 || !it.hasAudioTechDetails }
             if (missing.isEmpty()) return@launch
 
-            val updatedDurations = HashMap<String, Int>()
+            val updatedMap = HashMap<String, Recording>()
             var batchCount = 0
             for (item in missing) {
-                val secs = extractAudioDurationSeconds(item.audioUri)
-                if (secs > 0) {
-                    updatedDurations[item.audioUri] = secs
+                val enriched = probeAudioTechDetails(item)
+                if (enriched != item) {
+                    updatedMap[item.audioUri] = enriched
                     batchCount++
                 }
                 if (batchCount >= 15) {
-                    applyDurationBatch(updatedDurations, directoryUri, persist = false)
-                    updatedDurations.clear()
+                    applyEnrichedBatch(updatedMap, directoryUri, persist = false)
+                    updatedMap.clear()
                     batchCount = 0
                 }
             }
-            if (updatedDurations.isNotEmpty()) {
-                applyDurationBatch(updatedDurations, directoryUri, persist = true)
+            if (updatedMap.isNotEmpty()) {
+                applyEnrichedBatch(updatedMap, directoryUri, persist = true)
             } else {
                 saveDbInternal(directoryUri, _recordings.value)
             }
         }
     }
 
-    private suspend fun applyDurationBatch(
-        durationsByUri: Map<String, Int>,
+    private suspend fun applyEnrichedBatch(
+        byUri: Map<String, Recording>,
         directoryUri: String,
         persist: Boolean,
     ) {
-        if (durationsByUri.isEmpty()) return
-        val updated = _recordings.value.map { rec ->
-            val d = durationsByUri[rec.audioUri]
-            if (d != null && d > 0) rec.copy(duration = d) else rec
-        }
+        if (byUri.isEmpty()) return
+        val updated = _recordings.value.map { rec -> byUri[rec.audioUri] ?: rec }
         _recordings.value = updated
         if (persist) {
             saveDbInternal(directoryUri, updated)
         }
     }
 
-    fun extractAudioDurationSeconds(fileUriStr: String): Int {
-        return runCatching {
-            MediaMetadataRetriever().use { retriever ->
-                retriever.setDataSource(context, Uri.parse(fileUriStr))
-                val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                (ms / 1000.0).roundToInt()
+    private suspend fun probeAudioTechDetails(recording: Recording): Recording {
+        var result = recording
+
+        // Step 1: check companion BCR JSON if still missing fields
+        if (!result.metadataUri.isNullOrBlank() && (!result.hasAudioTechDetails || result.duration <= 0)) {
+            val meta = readBcrMetadata(result.metadataUri)
+            if (meta != null) {
+                result = applyAudioTechFromMetadata(result, meta)
             }
-        }.getOrDefault(0)
+        }
+
+        // Step 2: probe native MediaExtractor for any remaining fields
+        if (!result.hasAudioTechDetails || result.duration <= 0) {
+            val extractor = MediaExtractor()
+            try {
+                extractor.setDataSource(context, Uri.parse(result.audioUri), null)
+                for (i in 0 until extractor.trackCount) {
+                    val format = extractor.getTrackFormat(i)
+                    val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                    if (!mime.startsWith("audio/")) continue
+
+                    val sr = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    } else 0
+                    val ch = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    } else 0
+                    val br = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                        format.getInteger(MediaFormat.KEY_BIT_RATE)
+                    } else 0
+                    val durSec = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                        (format.getLong(MediaFormat.KEY_DURATION) / 1_000_000.0).roundToInt()
+                    } else 0
+
+                    result = result.copy(
+                        sampleRate = result.sampleRate.takeIf { it > 0 } ?: sr,
+                        channelCount = result.channelCount.takeIf { it > 0 } ?: ch,
+                        bitrate = result.bitrate.takeIf { it > 0 } ?: br,
+                        duration = result.duration.takeIf { it > 0 } ?: durSec,
+                    )
+                    break
+                }
+            } catch (_: Exception) {
+            } finally {
+                runCatching { extractor.release() }
+            }
+        }
+
+        // Step 3: fallback to MediaMetadataRetriever for duration/bitrate if still missing
+        if (result.duration <= 0 || result.bitrate <= 0) {
+            runCatching {
+                MediaMetadataRetriever().use { retriever ->
+                    retriever.setDataSource(context, Uri.parse(result.audioUri))
+                    if (result.duration <= 0) {
+                        val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        val dur = (ms / 1000.0).roundToInt()
+                        if (dur > 0) result = result.copy(duration = dur)
+                    }
+                    if (result.bitrate <= 0) {
+                        val br = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                            ?.toIntOrNull() ?: 0
+                        if (br > 0) result = result.copy(bitrate = br)
+                    }
+                }
+            }
+        }
+
+        // Step 4: compute average bitrate from filesize / duration if container didn't declare it (e.g. OGG/Opus)
+        if (result.bitrate <= 0 && result.filesize > 0L && result.duration > 0) {
+            result = result.copy(bitrate = ((result.filesize * 8L) / result.duration).toInt())
+        }
+
+        return result
     }
 
     companion object {
