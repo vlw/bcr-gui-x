@@ -18,22 +18,23 @@
 
 <!-- Live GitHub Counters -->
 <p>
+  <a href="https://github.com/vlw/bcr-gui-x/releases/latest"><img src="https://img.shields.io/github/v/release/vlw/bcr-gui-x?style=flat-square&logo=github&color=1E9E49&labelColor=171D18&label=Release" alt="Latest Release" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/releases"><img src="https://img.shields.io/github/downloads/vlw/bcr-gui-x/total?style=flat-square&color=34C759&labelColor=171D18&label=Downloads" alt="Total Downloads" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/vlw/bcr-gui-x/release.yml?style=flat-square&logo=githubactions&logoColor=white&label=Release%20CI&labelColor=171D18" alt="Release Workflow" /></a>
   <a href="https://github.com/vlw/bcr-gui-x/stargazers"><img src="https://img.shields.io/github/stars/vlw/bcr-gui-x?style=flat-square&logo=github&color=1E9E49&labelColor=171D18" alt="GitHub Stars" /></a>
   <a href="https://github.com/vlw/bcr-gui-x/network/members"><img src="https://img.shields.io/github/forks/vlw/bcr-gui-x?style=flat-square&logo=git&color=2B638B&labelColor=171D18" alt="GitHub Forks" /></a>
   <a href="https://github.com/vlw/bcr-gui-x/issues"><img src="https://img.shields.io/github/issues/vlw/bcr-gui-x?style=flat-square&color=EA4335&labelColor=171D18" alt="Open Issues" /></a>
-  <a href="https://github.com/vlw/bcr-gui-x/commits/dev"><img src="https://img.shields.io/github/last-commit/vlw/bcr-gui-x/dev?style=flat-square&color=34C759&labelColor=171D18" alt="Last Commit" /></a>
-  <a href="https://github.com/vlw/bcr-gui-x/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/vlw/bcr-gui-x?style=flat-square&color=4E6353&labelColor=171D18" alt="Commit Activity" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/commits/dev"><img src="https://img.shields.io/github/last-commit/vlw/bcr-gui-x/dev?style=flat-square&color=4E6353&labelColor=171D18" alt="Last Commit" /></a>
   <img src="https://img.shields.io/github/repo-size/vlw/bcr-gui-x?style=flat-square&color=1B6D3D&labelColor=171D18" alt="Repo Size" />
-  <img src="https://img.shields.io/github/languages/top/vlw/bcr-gui-x?style=flat-square&color=7F52FF&labelColor=171D18" alt="Top Language" />
 </p>
 
 <p>
+  <a href="https://github.com/vlw/bcr-gui-x/releases/latest">Download APK</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#highlights">Highlights</a> •
   <a href="#supported-recorders">Supported Recorders</a> •
-  <a href="#tech-stack">Tech Stack</a> •
-  <a href="#build">Build</a> •
-  <a href="#credits--license">License</a>
+  <a href="#verification">Verification</a> •
+  <a href="#build">Build</a>
 </p>
 
 </div>
@@ -128,6 +129,26 @@ BCR GUI X parses BCR `.json` sidecar metadata automatically and ships with **7 b
 | **Storage & Prefs** | Android Storage Access Framework (SAF) + DataStore Preferences `1.3.0` |
 | **Build System** | AGP `9.5.3` • Gradle `9.8.2` • Compile SDK `37.2` • Target SDK `37` • Min SDK `29` |
 | **Package ID** | `com.github.vlw.bcrgui` *(installs side-by-side with `com.github.nicorac.bcrgui`)* |
+
+---
+
+## Verification
+
+Every official release on [GitHub Releases](https://github.com/vlw/bcr-gui-x/releases) is built cleanly in GitHub Actions, signed with the dedicated RSA-4096 release certificate (APK Signature Scheme v2 & v3, `dependenciesInfo` stripped), verified with `apksigner`, and cryptographically attested with **GitHub Artifact Attestations (SLSA Build Provenance)**:
+
+- **Signing Certificate SHA-256 Fingerprint:**
+  ```text
+  5A:4B:A5:40:A5:C2:7B:E9:1A:1B:E4:9D:5A:3C:EA:F1:8C:4B:5E:30:98:A1:C5:31:5D:9F:9D:A2:69:5A:05:A8
+  ```
+- **Verify SLSA Build Provenance:**
+  ```bash
+  gh attestation verify BCR-GUI-X-v2.0.0-release.apk --repo vlw/bcr-gui-x
+  ```
+- **Verify APK Signature & Checksum:**
+  ```bash
+  sha256sum -c SHA256SUMS.txt
+  apksigner verify --verbose --print-certs BCR-GUI-X-v2.0.0-release.apk
+  ```
 
 ---
 

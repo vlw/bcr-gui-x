@@ -1,0 +1,202 @@
+name: Verified Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v2.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    name: Build, Sign, Verify & Attest Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Resolve release tag & version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION_NAME="${TAG#v}"
+          CORE_VER="${VERSION_NAME%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${CORE_VER}"
+          MAJOR="${MAJOR:-2}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+          IS_PRERELEASE="false"
+          if [[ "$VERSION_NAME" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Building release tag=$TAG versionName=$VERSION_NAME versionCode=$VERSION_CODE prerelease=$IS_PRERELEASE"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 secret is not configured."
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          chmod 600 "$RUNNER_TEMP/release.jks"
+
+      - name: Run unit tests & build signed release APK
+        env:
+          REQUIRE_RELEASE_SIGNING: 'true'
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest assembleRelease \
+            -PversionName="${{ steps.meta.outputs.version_name }}" \
+            -PversionCode="${{ steps.meta.outputs.version_code }}" \
+            --stacktrace
+
+      - name: Package, verify APK signature & compute SHA-256
+        id: verify
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APK_NAME="BCR-GUI-X-${{ steps.meta.outputs.tag }}-release.apk"
+          APK_PATH="dist/${APK_NAME}"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_PATH"
+
+          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          echo "Using apksigner: $APKSIGNER"
+
+          VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$APK_PATH")"
+          echo "$VERIFY_OUT"
+
+          if echo "$VERIFY_OUT" | grep -qi "Android Debug"; then
+            echo "::error::APK is signed with Android Debug key! Refusing to publish."
+            exit 1
+          fi
+
+          CERT_SHA256_RAW="$(echo "$VERIFY_OUT" | grep -m1 'certificate SHA-256 digest:' | awk '{print $NF}')"
+          CERT_SHA256_COLON="$(echo "$CERT_SHA256_RAW" | tr '[:lower:]' '[:upper:]' | sed 's/\(..\)/\1:/g; s/:$//')"
+
+          (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt)
+          APK_SHA256="$(awk '{print $1}' dist/SHA256SUMS.txt)"
+          APK_SIZE="$(du -h "$APK_PATH" | awk '{print $1}')"
+
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256_COLON" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance (SLSA)
+        id: attest
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.verify.outputs.apk_path }}
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publish verified GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          APK_NAME="${{ steps.verify.outputs.apk_name }}"
+          APK_PATH="${{ steps.verify.outputs.apk_path }}"
+          APK_SHA256="${{ steps.verify.outputs.apk_sha256 }}"
+          APK_SIZE="${{ steps.verify.outputs.apk_size }}"
+          CERT_SHA256="${{ steps.verify.outputs.cert_sha256 }}"
+
+          cat > "$RUNNER_TEMP/release_notes.md" <<EOF
+          ## BCR GUI X ${TAG}
+
+          Native Kotlin + Jetpack Compose + Material 3 Expressive companion app for [BCR (Basic Call Recorder)](https://github.com/chenxiaolong/BCR) and other Android call recorders.
+
+          ### Highlights
+          - **100% Native Kotlin & Material 3 Expressive** — instant startup, 120Hz scrolling, Dynamic Color, Light / Dark / Pure Black AMOLED themes, native Android Activity transitions & Predictive Back.
+          - **Expressive Audio Player** — zero-lag 120Hz wavy seekbar, tactile \`0.5×–2.5×\` speed ruler (\`0.1\` + \`0.25\` steps with haptics), persistent 3-way audio output selector (\`Auto / Speaker / Earpiece\`), Media3 ExoPlayer & \`MediaSessionService\`.
+          - **Rich Metadata & Contacts** — technical audio specs (\`OPUS · Stereo · 128 kbps · 48 kHz\`), real SIM carrier names, circular contact avatars / initials / unsigned icons, inline direction indicators, direction filter chips, instant search, and \`.bcr-gui-database.json\` v2 compatibility.
+          - **Modern Adaptive & Monochrome Icon** — Material 3 Expressive launcher icon with themed/monochrome support.
+
+          ### Verification & Integrity
+
+          | Check | Value |
+          | :--- | :--- |
+          | **APK** | \`${APK_NAME}\` (${APK_SIZE}) |
+          | **APK SHA-256** | \`${APK_SHA256}\` |
+          | **Signing Cert SHA-256** | \`${CERT_SHA256}\` |
+          | **Build Provenance** | Verified via GitHub Artifact Attestations (SLSA) |
+
+          Verify build provenance locally with the GitHub CLI:
+          \`\`\`bash
+          gh attestation verify ${APK_NAME} --repo ${{ github.repository }}
+          \`\`\`
+
+          Verify SHA-256 checksum:
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+          EOF
+
+          EXTRA_FLAGS=()
+          if [ "${{ steps.meta.outputs.is_prerelease }}" = "true" ]; then
+            EXTRA_FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "BCR GUI X ${TAG}" --notes-file "$RUNNER_TEMP/release_notes.md"
+          else
+            gh release create "$TAG" \
+              "$APK_PATH" \
+              dist/SHA256SUMS.txt \
+              --title "BCR GUI X ${TAG}" \
+              --notes-file "$RUNNER_TEMP/release_notes.md" \
+              --verify-tag \
+              "${EXTRA_FLAGS[@]}"
+          fi

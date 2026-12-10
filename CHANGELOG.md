@@ -1,5 +1,25 @@
 # Version history
 
+## Version 2.0.0 (2026-12-10) — BCR GUI X
+
+Complete 100% native rewrite in **Kotlin + Jetpack Compose + Material 3 Expressive**, replacing the Ionic / Angular / Capacitor WebView stack.
+
+New features:
+
+* Rewritten from scratch with Kotlin 2.2, Jetpack Compose, and Material 3 Expressive (`material3 1.5.0`, `MotionScheme.expressive()`)
+* Dynamic Color (Material You), Light / Dark / System themes, and true Pure Black AMOLED mode
+* Custom zero-lag 120Hz `ExpressiveWavySeekBar` with optimistic seek positioning (no snap-back flicker)
+* Custom tactile playback speed ruler (`0.5×–2.5×` with `0.1` + `0.25` stops, haptics, quick presets, and `1×` reset)
+* Persistent 3-way audio output selector (`Auto` / `Speaker` / `Earpiece`) with proximity sensor disabled in Speaker mode
+* Technical audio metadata chips (`OPUS / M4A / FLAC / WAV / AMR / MP3`, Mono/Stereo, kbps, kHz) via BCR JSON + `MediaExtractor`
+* Real SIM carrier display names via `SubscriptionManager`
+* Circular contact avatars (cached contact photos, Material 3 tonal initials, unsigned person glyph) + inline call direction arrows
+* Direction filter chips (`All`, `Incoming`, `Outgoing`, `Conference`) and instant `TextFieldState` search bar
+* Native multi-Activity navigation (`MainActivity`, `SettingsActivity`, `AboutActivity`) with authentic system transitions & Android Predictive Back
+* Redesigned Material 3 Expressive adaptive & monochrome launcher icon
+* Verified automated GitHub Releases with RSA-4096 APK signing, `apksigner` verification, SHA-256 checksums, and SLSA Build Provenance attestations
+* Package ID `com.github.vlw.bcrgui` (installs side-by-side with `com.github.nicorac.bcrgui`, full `.bcr-gui-database.json` v2 compatibility)
+
 ## Version 1.16.0 (2026-10-25)
 
 Security:
