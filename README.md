@@ -51,19 +51,19 @@
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/screenshots/01-recordings-light.png" alt="Recordings list and wavy player in Light theme" width="210" /><br />
+      <img src="docs/screenshots/01-recordings-light.avif" alt="Recordings list and wavy player in Light theme" width="210" /><br />
       <sub><b>Light Theme</b><br />Grouped cards & wavy player</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/02-player-speed-dark.png" alt="Custom playback speed ruler in Dark theme" width="210" /><br />
+      <img src="docs/screenshots/02-player-speed-dark.avif" alt="Custom playback speed ruler in Dark theme" width="210" /><br />
       <sub><b>Dark Theme</b><br />Tactile 0.5×–2.5× speed ruler</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/03-output-amoled.png" alt="3-way audio output selector in Pure Black AMOLED theme" width="210" /><br />
+      <img src="docs/screenshots/03-output-amoled.avif" alt="3-way audio output selector in Pure Black AMOLED theme" width="210" /><br />
       <sub><b>AMOLED Pure Black</b><br />Auto / Speaker / Earpiece</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/screenshots/04-settings-dark.png" alt="Expressive Settings screen in Dark theme" width="210" /><br />
+      <img src="docs/screenshots/04-settings-dark.avif" alt="Expressive Settings screen in Dark theme" width="210" /><br />
       <sub><b>Settings</b><br />Expressive segmented cards</sub>
     </td>
   </tr>
