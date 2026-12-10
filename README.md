@@ -18,13 +18,13 @@
 
 <!-- Live GitHub Counters -->
 <p>
-  <a href="https://github.com/vlw/bcr-gui/stargazers"><img src="https://img.shields.io/github/stars/vlw/bcr-gui?style=flat-square&logo=github&color=1E9E49&labelColor=171D18" alt="GitHub Stars" /></a>
-  <a href="https://github.com/vlw/bcr-gui/network/members"><img src="https://img.shields.io/github/forks/vlw/bcr-gui?style=flat-square&logo=git&color=2B638B&labelColor=171D18" alt="GitHub Forks" /></a>
-  <a href="https://github.com/vlw/bcr-gui/issues"><img src="https://img.shields.io/github/issues/vlw/bcr-gui?style=flat-square&color=EA4335&labelColor=171D18" alt="Open Issues" /></a>
-  <a href="https://github.com/vlw/bcr-gui/commits/dev"><img src="https://img.shields.io/github/last-commit/vlw/bcr-gui/dev?style=flat-square&color=34C759&labelColor=171D18" alt="Last Commit" /></a>
-  <a href="https://github.com/vlw/bcr-gui/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/vlw/bcr-gui?style=flat-square&color=4E6353&labelColor=171D18" alt="Commit Activity" /></a>
-  <img src="https://img.shields.io/github/repo-size/vlw/bcr-gui?style=flat-square&color=1B6D3D&labelColor=171D18" alt="Repo Size" />
-  <img src="https://img.shields.io/github/languages/top/vlw/bcr-gui?style=flat-square&color=7F52FF&labelColor=171D18" alt="Top Language" />
+  <a href="https://github.com/vlw/bcr-gui-x/stargazers"><img src="https://img.shields.io/github/stars/vlw/bcr-gui-x?style=flat-square&logo=github&color=1E9E49&labelColor=171D18" alt="GitHub Stars" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/network/members"><img src="https://img.shields.io/github/forks/vlw/bcr-gui-x?style=flat-square&logo=git&color=2B638B&labelColor=171D18" alt="GitHub Forks" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/issues"><img src="https://img.shields.io/github/issues/vlw/bcr-gui-x?style=flat-square&color=EA4335&labelColor=171D18" alt="Open Issues" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/commits/dev"><img src="https://img.shields.io/github/last-commit/vlw/bcr-gui-x/dev?style=flat-square&color=34C759&labelColor=171D18" alt="Last Commit" /></a>
+  <a href="https://github.com/vlw/bcr-gui-x/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/vlw/bcr-gui-x?style=flat-square&color=4E6353&labelColor=171D18" alt="Commit Activity" /></a>
+  <img src="https://img.shields.io/github/repo-size/vlw/bcr-gui-x?style=flat-square&color=1B6D3D&labelColor=171D18" alt="Repo Size" />
+  <img src="https://img.shields.io/github/languages/top/vlw/bcr-gui-x?style=flat-square&color=7F52FF&labelColor=171D18" alt="Top Language" />
 </p>
 
 <p>
@@ -137,8 +137,8 @@ Requires **JDK 21** and the Android SDK (`compileSdk 37.2`).
 
 ```bash
 # Clone the repository
-git clone https://github.com/vlw/bcr-gui.git
-cd bcr-gui
+git clone https://github.com/vlw/bcr-gui-x.git
+cd bcr-gui-x
 
 # Run unit tests
 ./gradlew testDebugUnitTest

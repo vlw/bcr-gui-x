@@ -153,7 +153,7 @@ fun AboutScreen(
                     title = stringResource(R.string.about_fork_info),
                     subtitle = stringResource(R.string.about_fork_value),
                     shape = expressiveListItemShape(1, 5),
-                    onClick = { openUrl("https://github.com/vlw/bcr-gui") },
+                    onClick = { openUrl("https://github.com/vlw/bcr-gui-x") },
                 )
             }
             item {

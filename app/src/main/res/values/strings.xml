@@ -157,7 +157,7 @@
     <string name="about_tagline">Ultra-fast native Kotlin companion for BCR (Basic Call Recorder) built with Jetpack Compose &amp; Material 3 Expressive.</string>
     <string name="about_version">Version</string>
     <string name="about_fork_info">Fork &amp; Rewrite</string>
-    <string name="about_fork_value">vlw/bcr-gui (Material 3 Expressive native rewrite)</string>
+    <string name="about_fork_value">vlw/bcr-gui-x (Material 3 Expressive native rewrite)</string>
     <string name="about_upstream">Original project</string>
     <string name="about_upstream_value">Claudio Nicora — nicorac/bcr-gui</string>
     <string name="about_bcr">Basic Call Recorder</string>
