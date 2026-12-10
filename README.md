@@ -1,4 +1,4 @@
-# BCR-GUI (Native Kotlin • Material 3 Expressive)
+# BCR GUI X (Native Kotlin • Material 3 Expressive)
 
 Ultra-fast native Android companion app for [BCR (Basic Call Recorder)](https://github.com/chenxiaolong/BCR) and other Android call recorders, rewritten from scratch in **Kotlin + Jetpack Compose + Material 3 Expressive**.
 
