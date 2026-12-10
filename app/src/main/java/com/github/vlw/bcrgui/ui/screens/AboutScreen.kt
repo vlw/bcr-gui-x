@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -144,7 +145,16 @@ fun AboutScreen(
                     icon = Icons.Rounded.Info,
                     title = stringResource(R.string.about_version),
                     subtitle = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    shape = expressiveListItemShape(0, 5),
+                    shape = expressiveListItemShape(0, 6),
+                )
+            }
+            item {
+                AboutInfoRow(
+                    icon = Icons.Rounded.NewReleases,
+                    title = stringResource(R.string.about_releases_changelog),
+                    subtitle = stringResource(R.string.about_releases_changelog_desc),
+                    shape = expressiveListItemShape(1, 6),
+                    onClick = { openUrl("https://github.com/vlw/bcr-gui-x/releases") },
                 )
             }
             item {
@@ -152,7 +162,7 @@ fun AboutScreen(
                     icon = Icons.Rounded.Code,
                     title = stringResource(R.string.about_fork_info),
                     subtitle = stringResource(R.string.about_fork_value),
-                    shape = expressiveListItemShape(1, 5),
+                    shape = expressiveListItemShape(2, 6),
                     onClick = { openUrl("https://github.com/vlw/bcr-gui-x") },
                 )
             }
@@ -161,7 +171,7 @@ fun AboutScreen(
                     icon = Icons.Rounded.Code,
                     title = stringResource(R.string.about_upstream),
                     subtitle = stringResource(R.string.about_upstream_value),
-                    shape = expressiveListItemShape(2, 5),
+                    shape = expressiveListItemShape(3, 6),
                     onClick = { openUrl("https://github.com/nicorac/bcr-gui") },
                 )
             }
@@ -170,7 +180,7 @@ fun AboutScreen(
                     icon = Icons.Rounded.PhoneInTalk,
                     title = stringResource(R.string.about_bcr),
                     subtitle = stringResource(R.string.about_bcr_value),
-                    shape = expressiveListItemShape(3, 5),
+                    shape = expressiveListItemShape(4, 6),
                     onClick = { openUrl("https://github.com/chenxiaolong/BCR") },
                 )
             }
@@ -179,7 +189,7 @@ fun AboutScreen(
                     icon = Icons.Rounded.Gavel,
                     title = stringResource(R.string.about_license),
                     subtitle = stringResource(R.string.about_license_value),
-                    shape = expressiveListItemShape(4, 5),
+                    shape = expressiveListItemShape(5, 6),
                     onClick = { openUrl("https://www.gnu.org/licenses/gpl-3.0.html") },
                 )
             }

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,13 +72,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
+import com.github.vlw.bcrgui.BuildConfig
 import com.github.vlw.bcrgui.R
 import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.ThemeMode
 import com.github.vlw.bcrgui.data.parser.FilenamePatternParser
+import com.github.vlw.bcrgui.data.update.UpdateState
 import com.github.vlw.bcrgui.ui.MainUiState
 import com.github.vlw.bcrgui.ui.components.expressiveListItemShape
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +101,10 @@ fun SettingsScreen(
     onFilenamePatternSave: (pattern: String, rescan: Boolean) -> Unit,
     onExportSettings: () -> Unit,
     onImportSettings: () -> Unit,
+    updateState: UpdateState = UpdateState.Idle,
+    onAutoCheckUpdatesChange: (Boolean) -> Unit = {},
+    onAutoDownloadUpdatesChange: (Boolean) -> Unit = {},
+    onCheckUpdatesClick: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val settings = uiState.settings
@@ -296,6 +305,50 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_import_desc),
                     shape = expressiveListItemShape(1, 2),
                     onClick = onImportSettings,
+                )
+            }
+
+            // Updates
+            item { SectionLabel(stringResource(R.string.settings_section_updates)) }
+            item {
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.Update,
+                    title = stringResource(R.string.settings_auto_check_updates),
+                    subtitle = stringResource(R.string.settings_auto_check_updates_desc),
+                    checked = settings.autoCheckUpdates,
+                    shape = expressiveListItemShape(0, 3),
+                    onCheckedChange = onAutoCheckUpdatesChange,
+                )
+            }
+            item {
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(R.string.settings_auto_download_updates),
+                    subtitle = stringResource(R.string.settings_auto_download_updates_desc),
+                    checked = settings.autoDownloadUpdates,
+                    shape = expressiveListItemShape(1, 3),
+                    onCheckedChange = onAutoDownloadUpdatesChange,
+                )
+            }
+            item {
+                val updateSubtitle = when (updateState) {
+                    is UpdateState.Checking -> stringResource(R.string.update_status_checking)
+                    is UpdateState.UpToDate -> stringResource(R.string.update_status_up_to_date, BuildConfig.VERSION_NAME)
+                    is UpdateState.Available -> stringResource(R.string.update_available_title, updateState.release.tagName)
+                    is UpdateState.Downloading -> {
+                        val pct = (updateState.progress * 100f).roundToInt()
+                        stringResource(R.string.update_downloading_title, updateState.release.tagName, pct)
+                    }
+                    is UpdateState.ReadyToInstall -> stringResource(R.string.update_ready_title, updateState.release.tagName)
+                    is UpdateState.Error -> stringResource(R.string.update_error_message, updateState.message)
+                    UpdateState.Idle -> stringResource(R.string.settings_check_updates_desc, BuildConfig.VERSION_NAME)
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = stringResource(R.string.settings_check_updates),
+                    subtitle = updateSubtitle,
+                    shape = expressiveListItemShape(2, 3),
+                    onClick = onCheckUpdatesClick,
                 )
             }
 

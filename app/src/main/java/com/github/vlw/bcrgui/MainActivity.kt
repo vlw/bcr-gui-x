@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,11 +32,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.vlw.bcrgui.data.model.Recording
+import com.github.vlw.bcrgui.data.update.InstallLaunchResult
 import com.github.vlw.bcrgui.ui.ContactLookupResult
 import com.github.vlw.bcrgui.ui.MainViewModel
 import com.github.vlw.bcrgui.ui.UiEvent
+import com.github.vlw.bcrgui.ui.components.UpdateReleaseSheet
 import com.github.vlw.bcrgui.ui.screens.RecordingsScreen
 import com.github.vlw.bcrgui.ui.theme.BcrGuiTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
@@ -97,13 +101,49 @@ class MainActivity : AppCompatActivity() {
 @Composable
 private fun MainRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
+    val app = context.applicationContext as BcrGuiApp
+    val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by app.appUpdateManager.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var pendingContactAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var activeContactEditRecording by remember { mutableStateOf<Recording?>(null) }
     var contactLookupDialog by remember { mutableStateOf<ContactLookupResult?>(null) }
     var showContactsRationale by remember { mutableStateOf(false) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
+    var pendingInstallApkPath by remember { mutableStateOf<String?>(null) }
+
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val apkPath = pendingInstallApkPath
+        pendingInstallApkPath = null
+        if (apkPath != null && context.packageManager.canRequestPackageInstalls()) {
+            app.appUpdateManager.launchInstaller(context, apkPath)
+        }
+    }
+
+    fun triggerInstall(apkPath: String) {
+        when (val result = app.appUpdateManager.launchInstaller(context, apkPath)) {
+            InstallLaunchResult.Launched -> Unit
+            is InstallLaunchResult.NeedsUnknownSourcesPermission -> {
+                pendingInstallApkPath = apkPath
+                runCatching { installPermissionLauncher.launch(result.settingsIntent) }
+            }
+            is InstallLaunchResult.Failed -> {
+                scope.launch {
+                    snackbarHostState.showSnackbar(result.reason)
+                }
+            }
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -154,6 +194,7 @@ private fun MainRoot(viewModel: MainViewModel) {
             add(Manifest.permission.READ_CONTACTS)
         }
         startupPermissionsLauncher.launch(perms.toTypedArray())
+        app.appUpdateManager.checkOnStartup()
     }
 
     LaunchedEffect(viewModel) {
@@ -210,7 +251,27 @@ private fun MainRoot(viewModel: MainViewModel) {
         onNavigateAbout = {
             context.startActivity(Intent(context, AboutActivity::class.java))
         },
+        updateState = updateState,
+        onOpenUpdateDetails = { showUpdateSheet = true },
+        onDownloadUpdate = { app.appUpdateManager.downloadUpdate(it) },
+        onInstallUpdate = { triggerInstall(it) },
+        onOpenUpdateChangelog = { openExternalUrl(it) },
+        onDismissUpdateBanner = { app.appUpdateManager.dismissBannerFor(it) },
     )
+
+    if (showUpdateSheet) {
+        UpdateReleaseSheet(
+            updateState = updateState,
+            onDismiss = { showUpdateSheet = false },
+            onSkipVersion = { app.appUpdateManager.dismissBannerFor(it) },
+            onDownload = { app.appUpdateManager.downloadUpdate(it) },
+            onInstall = { apkPath ->
+                showUpdateSheet = false
+                triggerInstall(apkPath)
+            },
+            onOpenGitHubRelease = { url -> openExternalUrl(url) },
+        )
+    }
 
     // Contact lookup result dialog
     contactLookupDialog?.let { lookup ->

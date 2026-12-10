@@ -15,3 +15,19 @@
 -keepclasseswithmembers class com.github.vlw.bcrgui.data.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+-keep,includedescriptorclasses class com.github.vlw.bcrgui.data.settings.**$$serializer { *; }
+-keepclassmembers class com.github.vlw.bcrgui.data.settings.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.github.vlw.bcrgui.data.settings.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+-keep,includedescriptorclasses class com.github.vlw.bcrgui.data.update.**$$serializer { *; }
+-keepclassmembers class com.github.vlw.bcrgui.data.update.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.github.vlw.bcrgui.data.update.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}

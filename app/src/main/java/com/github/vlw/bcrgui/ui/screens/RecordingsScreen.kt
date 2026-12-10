@@ -109,10 +109,13 @@ import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.UNKNOWN_NAME_OR_NUMBER
+import com.github.vlw.bcrgui.data.update.ReleaseInfo
+import com.github.vlw.bcrgui.data.update.UpdateState
 import com.github.vlw.bcrgui.ui.DirectionFilter
 import com.github.vlw.bcrgui.ui.MainUiState
 import com.github.vlw.bcrgui.ui.components.ExpressivePlayerSheet
 import com.github.vlw.bcrgui.ui.components.RecordingCard
+import com.github.vlw.bcrgui.ui.components.UpdateBanner
 import com.github.vlw.bcrgui.ui.components.expressiveListItemShape
 import com.github.vlw.bcrgui.ui.util.Formatters
 
@@ -149,6 +152,12 @@ fun RecordingsScreen(
     onClosePlayer: () -> Unit,
     onNavigateSettings: () -> Unit,
     onNavigateAbout: () -> Unit,
+    updateState: UpdateState = UpdateState.Idle,
+    onOpenUpdateDetails: () -> Unit = {},
+    onDownloadUpdate: (ReleaseInfo) -> Unit = {},
+    onInstallUpdate: (String) -> Unit = {},
+    onOpenUpdateChangelog: (String) -> Unit = {},
+    onDismissUpdateBanner: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -356,6 +365,26 @@ fun RecordingsScreen(
                             onSearchQueryChange = onSearchQueryChange,
                             onDirectionFilterChange = onDirectionFilterChange,
                         )
+
+                        // App update banner (shown when a newer GitHub release is found/downloading/ready)
+                        val bannerReleaseTag = when (updateState) {
+                            is UpdateState.Available -> updateState.release.tagName
+                            is UpdateState.Downloading -> updateState.release.tagName
+                            is UpdateState.ReadyToInstall -> updateState.release.tagName
+                            else -> null
+                        }
+                        val showUpdateBanner = bannerReleaseTag != null &&
+                            bannerReleaseTag != uiState.settings.dismissedUpdateTag
+                        AnimatedVisibility(visible = showUpdateBanner) {
+                            UpdateBanner(
+                                updateState = updateState,
+                                onOpenDetails = onOpenUpdateDetails,
+                                onDownload = onDownloadUpdate,
+                                onInstall = onInstallUpdate,
+                                onOpenChangelogUrl = onOpenUpdateChangelog,
+                                onDismiss = onDismissUpdateBanner,
+                            )
+                        }
 
                         // Scanning progress banner
                         AnimatedVisibility(visible = uiState.scanProgress != null) {

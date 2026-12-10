@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.github.vlw.bcrgui.data.model.AudioOutputMode
@@ -36,6 +37,10 @@ data class AppSettings(
     val playbackSpeed: Float = 1.0f,
     val audioOutputMode: AudioOutputMode = AudioOutputMode.AUTO,
     val keepAwakeWhenPlaying: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val autoDownloadUpdates: Boolean = true,
+    val lastUpdateCheckMs: Long = 0L,
+    val dismissedUpdateTag: String = "",
 )
 
 @Serializable
@@ -51,6 +56,8 @@ data class ExportedSettings(
     val audioOutputMode: String? = null,
     val enableEarpiece: Boolean = true,
     val keepAwakeWhenPlaying: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val autoDownloadUpdates: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context) {
@@ -74,6 +81,10 @@ class SettingsRepository(private val context: Context) {
         val AUDIO_OUTPUT_MODE = stringPreferencesKey("audio_output_mode")
         val ENABLE_EARPIECE = booleanPreferencesKey("enable_earpiece")
         val KEEP_AWAKE = booleanPreferencesKey("keep_awake")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val AUTO_DOWNLOAD_UPDATES = booleanPreferencesKey("auto_download_updates")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -92,6 +103,10 @@ class SettingsRepository(private val context: Context) {
             playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
             audioOutputMode = resolvedOutputMode,
             keepAwakeWhenPlaying = prefs[Keys.KEEP_AWAKE] ?: true,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            autoDownloadUpdates = prefs[Keys.AUTO_DOWNLOAD_UPDATES] ?: true,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+            dismissedUpdateTag = prefs[Keys.DISMISSED_UPDATE_TAG] ?: "",
         )
     }
 
@@ -165,6 +180,30 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[Keys.AUTO_CHECK_UPDATES] = enabled
+        }
+    }
+
+    suspend fun setAutoDownloadUpdates(enabled: Boolean) {
+        context.settingsDataStore.edit {
+            it[Keys.AUTO_DOWNLOAD_UPDATES] = enabled
+        }
+    }
+
+    suspend fun setLastUpdateCheckMs(timestampMs: Long) {
+        context.settingsDataStore.edit {
+            it[Keys.LAST_UPDATE_CHECK_MS] = timestampMs
+        }
+    }
+
+    suspend fun setDismissedUpdateTag(tag: String) {
+        context.settingsDataStore.edit {
+            it[Keys.DISMISSED_UPDATE_TAG] = tag
+        }
+    }
+
     suspend fun exportToJson(): String {
         val current = current()
         val exported = ExportedSettings(
@@ -179,6 +218,8 @@ class SettingsRepository(private val context: Context) {
             audioOutputMode = current.audioOutputMode.key,
             enableEarpiece = current.audioOutputMode != AudioOutputMode.SPEAKER,
             keepAwakeWhenPlaying = current.keepAwakeWhenPlaying,
+            autoCheckUpdates = current.autoCheckUpdates,
+            autoDownloadUpdates = current.autoDownloadUpdates,
         )
         return json.encodeToString(exported)
     }
@@ -200,6 +241,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.AUDIO_OUTPUT_MODE] = importedMode.key
             prefs[Keys.ENABLE_EARPIECE] = (importedMode != AudioOutputMode.SPEAKER)
             prefs[Keys.KEEP_AWAKE] = imported.keepAwakeWhenPlaying
+            prefs[Keys.AUTO_CHECK_UPDATES] = imported.autoCheckUpdates
+            prefs[Keys.AUTO_DOWNLOAD_UPDATES] = imported.autoDownloadUpdates
         }
     }
 }

@@ -6,6 +6,7 @@ import com.github.vlw.bcrgui.data.repository.RecordingsRepository
 import com.github.vlw.bcrgui.data.saf.SafStorageManager
 import com.github.vlw.bcrgui.data.settings.SettingsRepository
 import com.github.vlw.bcrgui.data.sim.SimSlotManager
+import com.github.vlw.bcrgui.data.update.AppUpdateManager
 import com.github.vlw.bcrgui.player.PlaybackController
 
 class BcrGuiApp : Application() {
@@ -22,6 +23,8 @@ class BcrGuiApp : Application() {
         private set
     lateinit var playbackController: PlaybackController
         private set
+    lateinit var appUpdateManager: AppUpdateManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -36,5 +39,9 @@ class BcrGuiApp : Application() {
             settingsRepo = settingsRepository,
         )
         playbackController = PlaybackController(this)
+        appUpdateManager = AppUpdateManager(
+            context = this,
+            settingsRepo = settingsRepository,
+        )
     }
 }

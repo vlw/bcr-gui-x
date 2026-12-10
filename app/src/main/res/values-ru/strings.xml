@@ -144,6 +144,33 @@
     <string name="settings_import">Импорт настроек</string>
     <string name="settings_import_desc">Загрузить настройки из JSON-файла</string>
 
+    <string name="settings_section_updates">Обновления</string>
+    <string name="settings_auto_check_updates">Автопроверка обновлений</string>
+    <string name="settings_auto_check_updates_desc">Проверять новые релизы на GitHub при запуске</string>
+    <string name="settings_auto_download_updates">Автоскачивание обновлений</string>
+    <string name="settings_auto_download_updates_desc">Скачивать и проверять SHA-256 автоматически в фоне</string>
+    <string name="settings_check_updates">Проверить обновления</string>
+    <string name="settings_check_updates_desc">Текущая версия: v%1$s</string>
+
+    <!-- Updates UI -->
+    <string name="update_available_title">Доступно обновление %1$s</string>
+    <string name="update_downloading_title">Скачивание %1$s (%2$d%%)</string>
+    <string name="update_ready_title">Обновление %1$s готово к установке</string>
+    <string name="update_ready_verified_subtitle">Скачано • SHA-256 проверен • Нажмите для списка изменений</string>
+    <string name="update_ready_subtitle">Скачано • Нажмите для просмотра изменений и установки</string>
+    <string name="update_tap_for_changelog">Нажмите, чтобы открыть список изменений</string>
+    <string name="update_whats_new">Что нового</string>
+    <string name="update_sha256_verified_badge">Контрольная сумма SHA-256 подтверждена</string>
+    <string name="update_action_install">Установить</string>
+    <string name="update_action_download">Скачать</string>
+    <string name="update_action_download_install">Скачать и установить</string>
+    <string name="update_action_changelog">Изменения</string>
+    <string name="update_open_github_changelog">Открыть список изменений на GitHub</string>
+    <string name="update_action_later">Позже</string>
+    <string name="update_status_checking">Проверка релизов на GitHub…</string>
+    <string name="update_status_up_to_date">Установлена актуальная версия (v%1$s)</string>
+    <string name="update_error_message">Ошибка обновления: %1$s</string>
+
     <!-- Pattern editor -->
     <string name="pattern_editor_title">Шаблон имён файлов</string>
     <string name="pattern_presets">Готовые пресеты</string>
@@ -156,6 +183,8 @@
     <!-- About -->
     <string name="about_tagline">Ультрабыстрый нативный Kotlin-клиент для BCR (Basic Call Recorder) на Jetpack Compose и Material 3 Expressive.</string>
     <string name="about_version">Версия</string>
+    <string name="about_releases_changelog">Релизы и список изменений</string>
+    <string name="about_releases_changelog_desc">История версий и верифицированные сборки на GitHub</string>
     <string name="about_fork_info">Форк и реврайт</string>
     <string name="about_fork_value">vlw/bcr-gui-x (нативный Material 3 Expressive)</string>
     <string name="about_upstream">Оригинальный проект</string>
