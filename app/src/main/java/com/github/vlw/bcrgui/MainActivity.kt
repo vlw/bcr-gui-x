@@ -151,9 +151,13 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
         pendingContactAction = null
     }
 
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { _ -> }
+    val startupPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        if (results[Manifest.permission.READ_PHONE_STATE] == true) {
+            viewModel.refreshSimNames()
+        }
+    }
 
     val createEditContactLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -166,9 +170,13 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
     }
 
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val perms = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            add(Manifest.permission.READ_PHONE_STATE)
         }
+        startupPermissionsLauncher.launch(perms.toTypedArray())
     }
 
     LaunchedEffect(viewModel) {
@@ -247,8 +255,8 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
                 onForward = viewModel::seekForward,
                 onSkipPrev = viewModel::skipPrevious,
                 onSkipNext = viewModel::skipNext,
-                onCycleSpeed = viewModel::cyclePlaybackSpeed,
-                onToggleEarpiece = viewModel::toggleEarpiece,
+                onSpeedChange = viewModel::setPlaybackSpeed,
+                onAudioOutputModeChange = viewModel::setAudioOutputMode,
                 onClosePlayer = viewModel::closePlayer,
                 onNavigateSettings = { navController.navigate(Routes.SETTINGS) },
                 onNavigateAbout = { navController.navigate(Routes.ABOUT) },
@@ -266,7 +274,7 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
                 onAmoledBlackChange = viewModel::setAmoledBlack,
                 onSortModeChange = viewModel::setSortMode,
                 onSeekTimeChange = viewModel::setSeekTimeSeconds,
-                onEnableEarpieceChange = viewModel::setEnableEarpiece,
+                onAudioOutputModeChange = viewModel::setAudioOutputMode,
                 onKeepAwakeChange = viewModel::setKeepAwakeWhenPlaying,
                 onFilenamePatternSave = viewModel::setFilenamePattern,
                 onExportSettings = viewModel::exportSettings,

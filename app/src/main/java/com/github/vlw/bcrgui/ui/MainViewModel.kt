@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.vlw.bcrgui.BcrGuiApp
 import com.github.vlw.bcrgui.R
+import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.CallDirection
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.data.model.SortMode
@@ -78,6 +79,7 @@ data class MainUiState(
     val scanProgress: ScanProgress? = null,
     val deleteProgress: DeleteProgress? = null,
     val playbackState: PlaybackState = PlaybackState(),
+    val simSlotNames: Map<Int, String> = emptyMap(),
 ) {
     val activeRecording: Recording?
         get() = selectedRecordingUri?.let { uri -> flatItems.firstOrNull { it.audioUri == uri } }
@@ -101,6 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepo = app.settingsRepository
     private val saf = app.safStorageManager
     private val contacts = app.contactsManager
+    private val simSlotManager = app.simSlotManager
     private val recordingsRepo = app.recordingsRepository
     private val player = app.playbackController
 
@@ -110,31 +113,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _multiSelectedUris = MutableStateFlow<Set<String>>(emptySet())
     private val _isMultiSelect = MutableStateFlow(false)
     private val _deleteProgress = MutableStateFlow<DeleteProgress?>(null)
+    private val _simSlotNames = MutableStateFlow<Map<Int, String>>(emptyMap())
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
-    private val filterInputs = combine(
-        _searchQuery,
-        _directionFilter,
-        _selectedUri,
-        _isMultiSelect,
-        _multiSelectedUris,
-    ) { query, dirFilter, selUri, multi, multiSet ->
-        FilterAndSelection(query, dirFilter, selUri, multi, multiSet)
-    }
-
-    val uiState: StateFlow<MainUiState> = combine(
+    private val computedListFlow = combine(
         settingsRepo.settingsFlow,
         recordingsRepo.recordings,
-        recordingsRepo.scanProgress,
-        filterInputs,
-        combine(_deleteProgress, player.state) { del, pb -> del to pb },
-    ) { settings, allRecordings, scanProgress, fs, (deleteProgress, playbackState) ->
-        val query = fs.query.trim()
+        _searchQuery,
+        _directionFilter,
+    ) { settings, allRecordings, rawQuery, dirFilter ->
+        val query = rawQuery.trim()
         val filtered = allRecordings.asSequence()
             .filter { rec ->
-                when (fs.dirFilter) {
+                when (dirFilter) {
                     DirectionFilter.ALL -> true
                     DirectionFilter.INCOMING -> rec.callDirection == CallDirection.INCOMING
                     DirectionFilter.OUTGOING -> rec.callDirection == CallDirection.OUTGOING
@@ -170,36 +163,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             emptyList()
         }
 
-        val totalSize = allRecordings.sumOf { it.filesize }
-        val hasDir = settings.recordingsDirectoryUri.isNotBlank()
-
-        MainUiState(
+        ComputedListState(
             settings = settings,
             readableDirectoryPath = saf.formatReadableDirectoryName(settings.recordingsDirectoryUri),
-            hasDirectory = hasDir,
+            hasDirectory = settings.recordingsDirectoryUri.isNotBlank(),
             sections = sections,
             flatItems = sorted,
             totalCount = allRecordings.size,
-            totalSizeBytes = totalSize,
-            searchQuery = fs.query,
-            directionFilter = fs.dirFilter,
-            selectedRecordingUri = fs.selectedUri,
-            isMultiSelect = fs.isMultiSelect,
-            multiSelectedUris = fs.multiSelectedUris,
+            totalSizeBytes = allRecordings.sumOf { it.filesize },
+            searchQuery = rawQuery,
+            directionFilter = dirFilter,
+        )
+    }.flowOn(Dispatchers.Default)
+
+    private val selectionInputs = combine(
+        _selectedUri,
+        _isMultiSelect,
+        _multiSelectedUris,
+        _simSlotNames,
+    ) { selUri, multi, multiSet, simNames ->
+        SelectionState(selUri, multi, multiSet, simNames)
+    }
+
+    val uiState: StateFlow<MainUiState> = combine(
+        computedListFlow,
+        selectionInputs,
+        recordingsRepo.scanProgress,
+        _deleteProgress,
+        player.state,
+    ) { listState, sel, scanProgress, deleteProgress, playbackState ->
+        MainUiState(
+            settings = listState.settings,
+            readableDirectoryPath = listState.readableDirectoryPath,
+            hasDirectory = listState.hasDirectory,
+            sections = listState.sections,
+            flatItems = listState.flatItems,
+            totalCount = listState.totalCount,
+            totalSizeBytes = listState.totalSizeBytes,
+            searchQuery = listState.searchQuery,
+            directionFilter = listState.directionFilter,
+            selectedRecordingUri = sel.selectedUri,
+            isMultiSelect = sel.isMultiSelect,
+            multiSelectedUris = sel.multiSelectedUris,
             scanProgress = scanProgress,
             deleteProgress = deleteProgress,
             playbackState = playbackState,
+            simSlotNames = sel.simSlotNames,
         )
-    }
-        .flowOn(Dispatchers.Default)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = MainUiState(),
-        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = MainUiState(),
+    )
 
     init {
         player.ensureBound()
+        refreshSimNames()
         viewModelScope.launch {
             recordingsRepo.initializeIfReady()
         }
@@ -215,7 +234,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshSimNames() {
+        _simSlotNames.value = simSlotManager.getSimSlotNames()
+    }
+
     fun onAppResumed() {
+        refreshSimNames()
         viewModelScope.launch {
             recordingsRepo.initializeIfReady()
         }
@@ -315,6 +339,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun selectAndLoad(recording: Recording, autoPlay: Boolean) {
         _selectedUri.value = recording.audioUri
+        if (!recording.hasAudioTechDetails || recording.duration <= 0) {
+            viewModelScope.launch {
+                recordingsRepo.ensureAudioTechDetails(recording)
+            }
+        }
         val settings = uiState.value.settings
         val subtitle = Formatters.formatShortDateAndTime(app, recording.date)
         player.load(
@@ -322,7 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             title = recording.effectiveDisplayName,
             subtitle = subtitle,
             playbackSpeed = settings.playbackSpeed,
-            enableProximityEarpiece = settings.enableEarpiece,
+            audioOutputMode = settings.audioOutputMode,
             keepAwake = settings.keepAwakeWhenPlaying,
             autoPlay = autoPlay,
         )
@@ -354,18 +383,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectAndLoad(next, autoPlay = state.playbackState.isPlaying)
     }
 
-    fun cyclePlaybackSpeed() {
-        val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-        val current = uiState.value.settings.playbackSpeed
-        val nextIdx = (speeds.indexOfFirst { kotlin.math.abs(it - current) < 0.05f } + 1) % speeds.size
-        val nextSpeed = speeds[nextIdx]
-        player.setPlaybackSpeed(nextSpeed)
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = (kotlin.math.round(speed * 100f) / 100f).coerceIn(0.5f, 2.5f)
+        player.setPlaybackSpeed(clamped)
         viewModelScope.launch {
-            settingsRepo.setPlaybackSpeed(nextSpeed)
+            settingsRepo.setPlaybackSpeed(clamped)
         }
     }
 
-    fun toggleEarpiece() = player.toggleManualEarpiece()
+    fun setAudioOutputMode(mode: AudioOutputMode) {
+        player.setAudioOutputMode(mode)
+        viewModelScope.launch {
+            settingsRepo.setAudioOutputMode(mode)
+        }
+    }
 
     fun closePlayer() {
         player.unload()
@@ -502,14 +533,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setSortMode(mode: SortMode) = viewModelScope.launch { settingsRepo.setSortMode(mode) }
     fun setSeekTimeSeconds(seconds: Int) = viewModelScope.launch { settingsRepo.setSeekTimeSeconds(seconds) }
 
-    fun setEnableEarpiece(enabled: Boolean) = viewModelScope.launch {
-        settingsRepo.setEnableEarpiece(enabled)
-        player.updatePreferences(enabled, uiState.value.settings.keepAwakeWhenPlaying)
-    }
-
     fun setKeepAwakeWhenPlaying(enabled: Boolean) = viewModelScope.launch {
         settingsRepo.setKeepAwakeWhenPlaying(enabled)
-        player.updatePreferences(uiState.value.settings.enableEarpiece, enabled)
+        player.updatePreferences(uiState.value.settings.audioOutputMode, enabled)
     }
 
     fun setFilenamePattern(pattern: String, rescanNow: Boolean) = viewModelScope.launch {
@@ -551,11 +577,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private data class FilterAndSelection(
-        val query: String,
-        val dirFilter: DirectionFilter,
+    private data class ComputedListState(
+        val settings: AppSettings,
+        val readableDirectoryPath: String,
+        val hasDirectory: Boolean,
+        val sections: List<RecordingSection>,
+        val flatItems: List<Recording>,
+        val totalCount: Int,
+        val totalSizeBytes: Long,
+        val searchQuery: String,
+        val directionFilter: DirectionFilter,
+    )
+
+    private data class SelectionState(
         val selectedUri: String?,
         val isMultiSelect: Boolean,
         val multiSelectedUris: Set<String>,
+        val simSlotNames: Map<Int, String>,
     )
 }
