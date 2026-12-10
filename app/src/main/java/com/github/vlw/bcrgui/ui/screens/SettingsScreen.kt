@@ -82,6 +82,7 @@ import com.github.vlw.bcrgui.ui.components.expressiveListItemShape
 @Composable
 fun SettingsScreen(
     uiState: MainUiState,
+    snackbarHost: @Composable () -> Unit = {},
     onBack: () -> Unit,
     onSelectFolder: () -> Unit,
     onForceRescan: () -> Unit,
@@ -116,6 +117,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = snackbarHost,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.nav_settings), fontWeight = FontWeight.Bold) },

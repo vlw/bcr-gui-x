@@ -12,14 +12,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,23 +30,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.ui.ContactLookupResult
 import com.github.vlw.bcrgui.ui.MainViewModel
 import com.github.vlw.bcrgui.ui.UiEvent
-import com.github.vlw.bcrgui.ui.screens.AboutScreen
 import com.github.vlw.bcrgui.ui.screens.RecordingsScreen
-import com.github.vlw.bcrgui.ui.screens.SettingsScreen
 import com.github.vlw.bcrgui.ui.theme.BcrGuiTheme
-
-private object Routes {
-    const val RECORDINGS = "recordings"
-    const val SETTINGS = "settings"
-    const val ABOUT = "about"
-}
 
 class MainActivity : AppCompatActivity() {
 
@@ -67,7 +51,6 @@ class MainActivity : AppCompatActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-            // Keep screen on when playing if setting enabled
             DisposableEffect(uiState.playbackState.isPlaying, uiState.settings.keepAwakeWhenPlaying) {
                 val keepOn = uiState.playbackState.isPlaying && uiState.settings.keepAwakeWhenPlaying
                 if (keepOn) {
@@ -85,7 +68,7 @@ class MainActivity : AppCompatActivity() {
                 dynamicColor = uiState.settings.dynamicColor,
                 amoledBlack = uiState.settings.amoledBlack,
             ) {
-                BcrGuiNavRoot(viewModel = viewModel)
+                MainRoot(viewModel = viewModel)
             }
         }
     }
@@ -111,11 +94,9 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BcrGuiNavRoot(viewModel: MainViewModel) {
+private fun MainRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
-    val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -129,14 +110,6 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
     ) { uri ->
         if (uri != null) {
             viewModel.onDirectorySelected(uri)
-        }
-    }
-
-    val importSettingsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            viewModel.importSettings(uri)
         }
     }
 
@@ -202,96 +175,42 @@ private fun BcrGuiNavRoot(viewModel: MainViewModel) {
         }
     }
 
-    val motionScheme = MaterialTheme.motionScheme
-
-    NavHost(
-        navController = navController,
-        startDestination = Routes.RECORDINGS,
-        enterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = motionScheme.defaultSpatialSpec(),
-            ) + fadeIn(motionScheme.defaultEffectsSpec())
+    RecordingsScreen(
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        onSelectFolder = { folderPickerLauncher.launch(null) },
+        onRefresh = { viewModel.refresh(forceFilenameParse = false) },
+        onSearchQueryChange = viewModel::setSearchQuery,
+        onDirectionFilterChange = viewModel::setDirectionFilter,
+        onClearFilters = viewModel::clearFilters,
+        onSortModeChange = viewModel::setSortMode,
+        onRecordingClick = viewModel::onRecordingClick,
+        onRecordingPlayClick = viewModel::onRecordingPlayButtonClick,
+        onRecordingLongPress = viewModel::onRecordingLongPress,
+        onSelectAll = viewModel::selectAllVisible,
+        onClearSelection = viewModel::clearSelection,
+        onDeleteConfirm = viewModel::deleteRecordings,
+        onShare = viewModel::shareRecordings,
+        onCopyNumber = viewModel::copyPhoneNumber,
+        onRename = viewModel::renameRecording,
+        onLookupContact = viewModel::lookupContact,
+        onAddEditContact = viewModel::addOrEditContact,
+        onTogglePlayPause = viewModel::togglePlayPause,
+        onSeekTo = viewModel::seekTo,
+        onRewind = viewModel::seekRewind,
+        onForward = viewModel::seekForward,
+        onSkipPrev = viewModel::skipPrevious,
+        onSkipNext = viewModel::skipNext,
+        onSpeedChange = viewModel::setPlaybackSpeed,
+        onAudioOutputModeChange = viewModel::setAudioOutputMode,
+        onClosePlayer = viewModel::closePlayer,
+        onNavigateSettings = {
+            context.startActivity(Intent(context, SettingsActivity::class.java))
         },
-        exitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = motionScheme.defaultSpatialSpec(),
-            ) + fadeOut(motionScheme.fastEffectsSpec())
+        onNavigateAbout = {
+            context.startActivity(Intent(context, AboutActivity::class.java))
         },
-        popEnterTransition = {
-            slideIntoContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = motionScheme.defaultSpatialSpec(),
-            ) + fadeIn(motionScheme.defaultEffectsSpec())
-        },
-        popExitTransition = {
-            slideOutOfContainer(
-                towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = motionScheme.defaultSpatialSpec(),
-            ) + fadeOut(motionScheme.fastEffectsSpec())
-        },
-    ) {
-        composable(Routes.RECORDINGS) {
-            RecordingsScreen(
-                uiState = uiState,
-                snackbarHostState = snackbarHostState,
-                onSelectFolder = { folderPickerLauncher.launch(null) },
-                onRefresh = { viewModel.refresh(forceFilenameParse = false) },
-                onSearchQueryChange = viewModel::setSearchQuery,
-                onDirectionFilterChange = viewModel::setDirectionFilter,
-                onClearFilters = viewModel::clearFilters,
-                onSortModeChange = viewModel::setSortMode,
-                onRecordingClick = viewModel::onRecordingClick,
-                onRecordingPlayClick = viewModel::onRecordingPlayButtonClick,
-                onRecordingLongPress = viewModel::onRecordingLongPress,
-                onSelectAll = viewModel::selectAllVisible,
-                onClearSelection = viewModel::clearSelection,
-                onDeleteConfirm = viewModel::deleteRecordings,
-                onShare = viewModel::shareRecordings,
-                onCopyNumber = viewModel::copyPhoneNumber,
-                onRename = viewModel::renameRecording,
-                onLookupContact = viewModel::lookupContact,
-                onAddEditContact = viewModel::addOrEditContact,
-                onTogglePlayPause = viewModel::togglePlayPause,
-                onSeekTo = viewModel::seekTo,
-                onRewind = viewModel::seekRewind,
-                onForward = viewModel::seekForward,
-                onSkipPrev = viewModel::skipPrevious,
-                onSkipNext = viewModel::skipNext,
-                onSpeedChange = viewModel::setPlaybackSpeed,
-                onAudioOutputModeChange = viewModel::setAudioOutputMode,
-                onClosePlayer = viewModel::closePlayer,
-                onNavigateSettings = { navController.navigate(Routes.SETTINGS) },
-                onNavigateAbout = { navController.navigate(Routes.ABOUT) },
-            )
-        }
-
-        composable(Routes.SETTINGS) {
-            SettingsScreen(
-                uiState = uiState,
-                onBack = { navController.popBackStack() },
-                onSelectFolder = { folderPickerLauncher.launch(null) },
-                onForceRescan = { viewModel.refresh(forceFilenameParse = true) },
-                onThemeModeChange = viewModel::setThemeMode,
-                onDynamicColorChange = viewModel::setDynamicColor,
-                onAmoledBlackChange = viewModel::setAmoledBlack,
-                onSortModeChange = viewModel::setSortMode,
-                onSeekTimeChange = viewModel::setSeekTimeSeconds,
-                onAudioOutputModeChange = viewModel::setAudioOutputMode,
-                onKeepAwakeChange = viewModel::setKeepAwakeWhenPlaying,
-                onFilenamePatternSave = viewModel::setFilenamePattern,
-                onExportSettings = viewModel::exportSettings,
-                onImportSettings = {
-                    importSettingsLauncher.launch(arrayOf("application/json", "*/*"))
-                },
-            )
-        }
-
-        composable(Routes.ABOUT) {
-            AboutScreen(onBack = { navController.popBackStack() })
-        }
-    }
+    )
 
     // Contact lookup result dialog
     contactLookupDialog?.let { lookup ->
