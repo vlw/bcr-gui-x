@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Modern Material 3 Expressive organic rounded handset with vibrant green tonal gradient -->
+    <path android:pathData="M36.5,32.0 L42.8,32.0 C45.8,32.0 48.0,34.0 48.6,36.9 L49.6,41.9 C50.2,44.6 49.2,47.4 47.0,49.1 L44.0,51.6 C46.5,56.8 51.2,61.5 56.4,64.0 L58.9,61.0 C60.6,58.8 63.4,57.8 66.1,58.4 L71.1,59.4 C74.0,60.0 76.0,62.2 76.0,65.2 L76.0,71.5 C76.0,74.6 73.3,76.8 70.1,76.4 C50.4,74.3 33.7,57.6 31.6,37.9 C31.2,34.7 33.4,32.0 36.5,32.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="32"
+                android:startY="32"
+                android:endX="76"
+                android:endY="76">
+                <item android:offset="0.0" android:color="#FF34C759" />
+                <item android:offset="0.55" android:color="#FF1E9E49" />
+                <item android:offset="1.0" android:color="#FF137333" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Row 1: Google Red REC dot + emerald audio capsule -->
+    <path
+        android:fillColor="#FFEA4335"
+        android:pathData="M55.2,34.8m-2.8,0a2.8,2.8 0,1 0,5.6 0a2.8,2.8 0,1 0,-5.6 0" />
+    <path android:pathData="M63.2,32.2h10.2a2.6,2.6 0,0 1,0 5.2h-10.2a2.6,2.6 0,0 1,0 -5.2z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="60"
+                android:startY="32"
+                android:endX="76"
+                android:endY="38">
+                <item android:offset="0.0" android:color="#FF2BB556" />
+                <item android:offset="1.0" android:color="#FF1A883D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Row 2: medium emerald tonal dot + capsule -->
+    <path
+        android:fillColor="#FF4BC16B"
+        android:pathData="M55.2,43.2m-2.55,0a2.55,2.55 0,1 0,5.1 0a2.55,2.55 0,1 0,-5.1 0M63.2,40.6h7.4a2.6,2.6 0,0 1,0 5.2h-7.4a2.6,2.6 0,0 1,0 -5.2z" />
+
+    <!-- Row 3: soft mint tonal dot + capsule -->
+    <path
+        android:fillColor="#FF82D697"
+        android:pathData="M55.2,51.6m-2.55,0a2.55,2.55 0,1 0,5.1 0a2.55,2.55 0,1 0,-5.1 0M63.2,49.0h9.0a2.6,2.6 0,0 1,0 5.2h-9.0a2.6,2.6 0,0 1,0 -5.2z" />
+</vector>
