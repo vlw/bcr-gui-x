@@ -24,6 +24,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -90,7 +91,7 @@ class AudioPlayerService : MediaSessionService() {
 
     private val mediaAudioAttributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
-        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         .build()
 
     private val earpieceAudioAttributes: AudioAttributes = AudioAttributes.Builder()
@@ -121,7 +122,10 @@ class AudioPlayerService : MediaSessionService() {
             extractorsFactory,
         )
 
-        player = ExoPlayer.Builder(applicationContext)
+        val renderersFactory = DefaultRenderersFactory(applicationContext)
+            .setEnableDecoderFallback(true)
+
+        player = ExoPlayer.Builder(applicationContext, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(mediaAudioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
