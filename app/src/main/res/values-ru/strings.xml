@@ -221,4 +221,21 @@
     <string name="perm_modify_audio_desc">Нужен для переключения звука между основным и разговорным динамиком, включая работу датчика приближения.</string>
     <string name="perm_internet_title">Доступ в интернет</string>
     <string name="perm_internet_desc">Используется только для проверки и скачивания обновлений с GitHub (для локальных записей не требуется).</string>
+
+    <!-- Diagnostics / Logs -->
+    <string name="about_collect_logs">Собрать логи</string>
+    <string name="about_collect_logs_desc">Сохранить или отправить сжатый архив (.tar.gz) для диагностики</string>
+    <string name="logs_dialog_title">Сбор диагностических логов</string>
+    <string name="logs_dialog_collecting">Собираем логи и данные об устройстве…</string>
+    <string name="logs_dialog_ready_meta">%1$s • %2$d файлов • %3$d событий</string>
+    <string name="logs_dialog_includes_title">Что войдёт в архив:</string>
+    <string name="logs_dialog_includes_body">• Устройство, Android, аудиовыходы и датчик приближения\n• Статус разрешений, индексация контактов и SIM-карт\n• Диагностика сканирования и парсинга имён записей\n• Полный журнал работы приложения и logcat с запуска</string>
+    <string name="logs_dialog_privacy_note">Сами аудиозаписи в архив не попадают. Внутри могут быть имена файлов записей и технические параметры устройства.</string>
+    <string name="logs_action_save">Сохранить</string>
+    <string name="logs_action_share">Поделиться</string>
+    <string name="logs_action_retry">Повторить</string>
+    <string name="logs_snack_saved">Архив с логами сохранён</string>
+    <string name="logs_snack_save_error">Не удалось сохранить архив с логами</string>
+    <string name="logs_snack_collect_error">Ошибка сбора логов: %1$s</string>
+    <string name="logs_share_chooser_title">Отправить диагностические логи</string>
 </resources>

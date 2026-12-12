@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Gavel
@@ -36,6 +37,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -60,8 +63,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.github.vlw.bcrgui.BuildConfig
 import com.github.vlw.bcrgui.R
+import com.github.vlw.bcrgui.data.diagnostics.DiagnosticArchive
 import com.github.vlw.bcrgui.data.permissions.PermissionCheckItem
 import com.github.vlw.bcrgui.data.permissions.PermissionsSummary
+import com.github.vlw.bcrgui.ui.components.CollectLogsDialog
+import com.github.vlw.bcrgui.ui.components.LogCollectionUiState
 import com.github.vlw.bcrgui.ui.components.PermissionsCheckDialog
 import com.github.vlw.bcrgui.ui.components.expressiveListItemShape
 
@@ -69,9 +75,15 @@ import com.github.vlw.bcrgui.ui.components.expressiveListItemShape
 @Composable
 fun AboutScreen(
     permissionsSummary: PermissionsSummary,
+    logCollectionState: LogCollectionUiState,
+    snackbarHostState: SnackbarHostState,
     onPermissionAction: (PermissionCheckItem) -> Unit,
     onOpenAppSettings: () -> Unit,
     onRefreshPermissions: () -> Unit,
+    onCollectLogs: () -> Unit,
+    onSaveLogsArchive: (DiagnosticArchive) -> Unit,
+    onShareLogsArchive: (DiagnosticArchive) -> Unit,
+    onDismissLogsDialog: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -97,11 +109,22 @@ fun AboutScreen(
         )
     }
 
+    if (logCollectionState != LogCollectionUiState.Idle) {
+        CollectLogsDialog(
+            state = logCollectionState,
+            onSaveArchive = onSaveLogsArchive,
+            onShareArchive = onShareLogsArchive,
+            onRetry = onCollectLogs,
+            onDismiss = onDismissLogsDialog,
+        )
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.nav_about), fontWeight = FontWeight.Bold) },
@@ -182,12 +205,11 @@ fun AboutScreen(
                     permissionsSummary.hasMissingRequired -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.onSecondaryContainer
                 }
-                val shape = RoundedCornerShape(24.dp)
+                val shape = expressiveListItemShape(0, 2)
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp)
                         .clip(shape)
                         .clickable {
                             onRefreshPermissions()
@@ -274,6 +296,59 @@ fun AboutScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+
+            item {
+                val shape = expressiveListItemShape(1, 2)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clip(shape)
+                        .clickable(onClick = onCollectLogs),
+                    shape = shape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    ListItem(
+                        leadingContent = {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BugReport,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        },
+                        headlineContent = {
+                            Text(
+                                text = stringResource(R.string.about_collect_logs),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.about_collect_logs_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )

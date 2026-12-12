@@ -221,4 +221,21 @@
     <string name="perm_modify_audio_desc">Required to route playback between the main speaker and earpiece, including proximity sensor switching.</string>
     <string name="perm_internet_title">Network access</string>
     <string name="perm_internet_desc">Used only to check for and download updates from GitHub Releases (not needed for local recordings).</string>
+
+    <!-- Diagnostics / Logs -->
+    <string name="about_collect_logs">Collect diagnostic logs</string>
+    <string name="about_collect_logs_desc">Save or share a compressed .tar.gz log archive</string>
+    <string name="logs_dialog_title">Diagnostic logs</string>
+    <string name="logs_dialog_collecting">Collecting logs and device info…</string>
+    <string name="logs_dialog_ready_meta">%1$s • %2$d files • %3$d events</string>
+    <string name="logs_dialog_includes_title">Included in the archive:</string>
+    <string name="logs_dialog_includes_body">• Device, Android, audio devices &amp; proximity sensor info\n• Permissions, contacts &amp; SIM diagnostic summary\n• Recordings scan &amp; filename parsing details\n• Full app log &amp; logcat since launch</string>
+    <string name="logs_dialog_privacy_note">Audio files are never included. The archive may contain recording filenames and technical device info.</string>
+    <string name="logs_action_save">Save archive</string>
+    <string name="logs_action_share">Share</string>
+    <string name="logs_action_retry">Retry</string>
+    <string name="logs_snack_saved">Log archive saved</string>
+    <string name="logs_snack_save_error">Failed to save log archive</string>
+    <string name="logs_snack_collect_error">Failed to collect logs: %1$s</string>
+    <string name="logs_share_chooser_title">Share diagnostic logs</string>
 </resources>
