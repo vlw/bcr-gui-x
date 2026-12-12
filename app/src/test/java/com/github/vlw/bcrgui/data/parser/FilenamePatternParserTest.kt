@@ -101,11 +101,29 @@ class FilenamePatternParserTest {
         )
         assertEquals("in", unknownIn.direction)
 
-        // Words containing "in" or "out" as substrings must NOT falsely match
+        val unknownInc = FilenamePatternParser.extractMetadataWithFallback(
+            "memo_2026_inc.m4a",
+            defaultCompiled,
+        )
+        assertEquals("in", unknownInc.direction)
+
+        // Words containing "in", "inc", or "out" as substrings must NOT falsely match
         val noFalsePositive = FilenamePatternParser.extractMetadataWithFallback(
-            "info_about_login_scout.m4a",
+            "info_about_login_scout_include.m4a",
             defaultCompiled,
         )
         assertNull(noFalsePositive.direction)
+    }
+
+    @Test
+    fun autoDetectParsesTruePhoneIncomingWithCarrierAndIncSuffix() {
+        val defaultCompiled = FilenamePatternParser.compile(FilenamePatternParser.defaultPattern)
+        val parsed = FilenamePatternParser.extractMetadataWithFallback(
+            "+380 63 450 0609 (lifecell, Украина) 2026-12-11_151057_inc.m4a",
+            defaultCompiled,
+        )
+        assertEquals("in", parsed.direction)
+        assertEquals("+380 63 450 0609", parsed.calls.first().phoneNumber)
+        assertNotNull(parsed.timestampUnixMs)
     }
 }

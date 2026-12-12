@@ -122,7 +122,7 @@ object FilenamePatternParser {
         """(?iu)(?:^|[_\-\s(\[.])(out|outgoing|исходящий|исх)(?:$|[_\-\s)\].])"""
     )
     private val fallbackDirectionInRegex = Regex(
-        """(?iu)(?:^|[_\-\s(\[.])(in|incoming|входящий|вх)(?:$|[_\-\s)\].])"""
+        """(?iu)(?:^|[_\-\s(\[.])(in|inc|incoming|входящий|вх)(?:$|[_\-\s)\].])"""
     )
     private val fallbackDirectionConfRegex = Regex(
         """(?iu)(?:^|[_\-\s(\[.])(conf|conference|конференция)(?:$|[_\-\s)\].])"""
@@ -170,7 +170,7 @@ object FilenamePatternParser {
                 "date:tzHours" -> """(?<dateTzHours>[+\-]?\d{2})"""
                 "date:tzMinutes" -> """(?<dateTzMinutes>\d{2})"""
                 "date:ampm" -> """(?<dateAmpm>AM|PM)"""
-                "direction" -> """(?<direction>in|out|conference)"""
+                "direction" -> """(?<direction>incoming|inc|in|outgoing|out|conference|conf)"""
                 "phone_number" -> """(?<phoneNumber>[\d+\- ]+|unknown)"""
                 "sim_slot" -> """(?<simSlot>\d+)"""
                 "caller_name", "contact_name", "call_log_name" -> """(?<callerName>.*)"""
@@ -236,6 +236,13 @@ object FilenamePatternParser {
     internal fun detectSimSlotToken(baseName: String): Int? =
         fallbackSimSlotRegex.find(baseName)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
+    private fun normalizeDirection(raw: String?): String? = when (raw?.lowercase()) {
+        "in", "inc", "incoming" -> "in"
+        "out", "outgoing" -> "out"
+        "conference", "conf" -> "conference"
+        else -> null
+    }
+
     fun extractMetadata(filename: String, compiledPattern: Pattern): BcrRecordingMetadata {
         val baseName = stripExtension(filename)
         val matcher = compiledPattern.matcher(baseName)
@@ -263,7 +270,7 @@ object FilenamePatternParser {
             tzMinutes = matcher.safeGroup("dateTzMinutes"),
         )
 
-        val direction = matcher.safeGroup("direction")?.lowercase()
+        val direction = normalizeDirection(matcher.safeGroup("direction"))
         val simSlot = matcher.safeGroup("simSlot")?.toIntOrNull()
         val phoneNumber = matcher.safeGroup("phoneNumber")?.trim()?.takeIf { it.isNotEmpty() }
         val callerName = matcher.safeGroup("callerName")?.trim()?.takeIf { it.isNotEmpty() }

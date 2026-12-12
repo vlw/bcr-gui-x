@@ -16,7 +16,7 @@ enum class CallDirection(val rawValue: String) {
 
     companion object {
         fun fromRaw(value: String?): CallDirection = when (value?.lowercase()) {
-            "in", "incoming" -> INCOMING
+            "in", "inc", "incoming" -> INCOMING
             "out", "outgoing" -> OUTGOING
             "conference", "conf" -> CONFERENCE
             else -> UNKNOWN
