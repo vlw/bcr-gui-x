@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.github.vlw.bcrgui.data.contacts.ContactsManager
+import com.github.vlw.bcrgui.data.diagnostics.AppDiagnosticsLog
 import com.github.vlw.bcrgui.data.model.BcrRecordingMetadata
 import com.github.vlw.bcrgui.data.model.DB_FILENAME
 import com.github.vlw.bcrgui.data.model.DB_SCHEMA_VERSION
@@ -108,8 +109,13 @@ class RecordingsRepository(
                 val settings = settingsRepo.current()
                 val dirUri = settings.recordingsDirectoryUri
                 if (dirUri.isBlank() || !saf.hasValidTreeAccess(dirUri)) {
+                    AppDiagnosticsLog.w("Scanner", "Refresh skipped: invalid/empty SAF folder access")
                     return@runCatching
                 }
+                AppDiagnosticsLog.i(
+                    "Scanner",
+                    "Refresh start: forceFilenameParse=$forceFilenameParse, dir=\"${saf.formatReadableDirectoryName(dirUri)}\""
+                )
 
                 _scanProgress.value = ScanProgress(0, 0)
                 durationJob?.cancel()
@@ -197,8 +203,17 @@ class RecordingsRepository(
                 _recordings.value = updatedList
                 saveDbInternal(dirUri, updatedList)
 
+                val unknownDirCount = updatedList.count { it.direction.isBlank() }
+                AppDiagnosticsLog.i(
+                    "Scanner",
+                    "Refresh done: files=${allEntries.size}, audio=${audioFiles.size}, json=${metadataByName.size}, " +
+                        "contacts=${contactsMap.size}, unknownDir=$unknownDirCount"
+                )
+
                 // Kick off asynchronous duration filling for files missing duration
                 startBackgroundDurationExtraction(dirUri)
+            }.onFailure { e ->
+                AppDiagnosticsLog.e("Scanner", "Refresh failed", e)
             }.also {
                 _scanProgress.value = null
             }

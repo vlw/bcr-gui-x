@@ -22,6 +22,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -32,6 +33,7 @@ import androidx.media3.extractor.amr.AmrExtractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.github.vlw.bcrgui.MainActivity
+import com.github.vlw.bcrgui.data.diagnostics.AppDiagnosticsLog
 import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +89,7 @@ class AudioPlayerService : MediaSessionService() {
     private var proximityPolicy: ProximityPolicy? = null
     private var proximityDebounceJob: Job? = null
     private var proximityArmTimeoutJob: Job? = null
+    private var lastLoggedProximityKey: String? = null
     private var positionTickerJob: Job? = null
 
     private val mediaAudioAttributes: AudioAttributes = AudioAttributes.Builder()
@@ -114,6 +117,12 @@ class AudioPlayerService : MediaSessionService() {
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        AppDiagnosticsLog.i(
+            "Player",
+            "Service created: proxSensor=${proximitySensor?.let { "${it.name} (maxRange=${it.maximumRange})" } ?: "NONE"}, " +
+                "audioMode=${audioManager.mode}, musicVol=${audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}, " +
+                "voiceVol=${audioManager.getStreamVolume(AudioManager.STREAM_VOICE_CALL)}/${audioManager.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)}"
+        )
 
         val extractorsFactory = DefaultExtractorsFactory()
             .setAmrExtractorFlags(AmrExtractor.FLAG_ENABLE_CONSTANT_BITRATE_SEEKING)
@@ -186,6 +195,11 @@ class AudioPlayerService : MediaSessionService() {
     ) {
         this.audioOutputMode = audioOutputMode
         keepAwakeEnabled = keepAwake
+        AppDiagnosticsLog.i(
+            "Player",
+            "Load: title=\"$title\", mode=$audioOutputMode, speed=$playbackSpeed, autoPlay=$autoPlay, " +
+                "musicVol=${audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}"
+        )
 
         val mediaItem = MediaItem.Builder()
             .setUri(Uri.parse(uriStr))
@@ -270,6 +284,7 @@ class AudioPlayerService : MediaSessionService() {
     fun updatePreferences(audioOutputMode: AudioOutputMode, keepAwake: Boolean) {
         this.audioOutputMode = audioOutputMode
         keepAwakeEnabled = keepAwake
+        AppDiagnosticsLog.i("Player", "Preferences updated: mode=$audioOutputMode, keepAwake=$keepAwake")
         if (player.isPlaying) {
             if (audioOutputMode == AudioOutputMode.SPEAKER) {
                 unregisterProximitySensor()
@@ -301,6 +316,14 @@ class AudioPlayerService : MediaSessionService() {
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val stateName = when (playbackState) {
+                Player.STATE_IDLE -> "IDLE"
+                Player.STATE_BUFFERING -> "BUFFERING"
+                Player.STATE_READY -> "READY"
+                Player.STATE_ENDED -> "ENDED"
+                else -> playbackState.toString()
+            }
+            AppDiagnosticsLog.i("Player", "State=$stateName, playWhenReady=${player.playWhenReady}, dur=${player.duration}ms, vol=${player.volume}")
             when (playbackState) {
                 Player.STATE_READY -> {
                     val dur = player.duration.coerceAtLeast(0L)
@@ -363,7 +386,28 @@ class AudioPlayerService : MediaSessionService() {
             }
         }
 
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                AppDiagnosticsLog.w("Player", "Playback suppressed: reason=$playbackSuppressionReason")
+            }
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            if (audioGroups.isEmpty()) {
+                AppDiagnosticsLog.w("Player", "Tracks changed: NO audio tracks found (totalGroups=${tracks.groups.size})")
+            } else {
+                val desc = audioGroups.joinToString("; ") { group ->
+                    val fmt = if (group.length > 0) group.getTrackFormat(0) else null
+                    "selected=${group.isSelected} supported=${group.isSupported} " +
+                        "mime=${fmt?.sampleMimeType} codec=${fmt?.codecs} sr=${fmt?.sampleRate}Hz ch=${fmt?.channelCount} br=${fmt?.bitrate}"
+                }
+                AppDiagnosticsLog.i("Player", "Audio tracks: $desc")
+            }
+        }
+
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            AppDiagnosticsLog.e("Player", "Playback error [${error.errorCodeName}]: ${error.localizedMessage}", error)
             _state.update {
                 it.copy(
                     isPlaying = false,
@@ -434,10 +478,15 @@ class AudioPlayerService : MediaSessionService() {
         }
 
         val wasPlaying = isEffectivelyPlaying()
+        AppDiagnosticsLog.i(
+            "AudioRoute",
+            "Switching output: useEarpiece=$useEarpiece (mode=$audioOutputMode, isNearEar=$isNearEar, external=${hasExternalAudioOutput()}, wasPlaying=$wasPlaying)"
+        )
         if (useEarpiece) {
             val routed = tryRouteToEarpiece()
             if (!routed) {
                 // Device has no earpiece (e.g. tablet) or OEM rejected routing — stay on speaker cleanly
+                AppDiagnosticsLog.w("AudioRoute", "tryRouteToEarpiece returned false; staying on speaker")
                 releaseProximityScreenOffLock()
                 return false
             }
@@ -472,6 +521,7 @@ class AudioPlayerService : MediaSessionService() {
 
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             val ok = runCatching { audioManager.setCommunicationDevice(earpiece) }.getOrDefault(false)
+            AppDiagnosticsLog.i("AudioRoute", "setCommunicationDevice(earpiece id=${earpiece.id}) -> $ok")
             if (!ok) {
                 runCatching { audioManager.clearCommunicationDevice() }
                 audioManager.mode = AudioManager.MODE_NORMAL
@@ -504,17 +554,29 @@ class AudioPlayerService : MediaSessionService() {
 
         val policy = ProximityPolicy(sensor.maximumRange)
         proximityPolicy = policy
+        lastLoggedProximityKey = null
+        AppDiagnosticsLog.i(
+            "Proximity",
+            "Registered listener on \"${sensor.name}\" (maxRange=${sensor.maximumRange}, nearThreshold=${policy.nearThreshold})"
+        )
         proximityDebounceJob?.cancel()
         proximityArmTimeoutJob?.cancel()
         proximityArmTimeoutJob = serviceScope.launch {
             delay(ProximityPolicy.SILENT_STARTUP_ARM_MS)
             policy.onSilentStartupTimeout()
+            AppDiagnosticsLog.d("Proximity", "Silent startup arm timeout reached")
         }
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val distance = event.values.firstOrNull() ?: return
-                when (val action = policy.onReading(distance)) {
+                val action = policy.onReading(distance)
+                val logKey = "$distance:${action.javaClass.simpleName}"
+                if (logKey != lastLoggedProximityKey) {
+                    lastLoggedProximityKey = logKey
+                    AppDiagnosticsLog.d("Proximity", "Reading=$distance -> $action")
+                }
+                when (action) {
                     ProximityPolicy.Action.Ignore -> Unit
                     ProximityPolicy.Action.CancelPendingNear -> {
                         proximityDebounceJob?.cancel()
@@ -525,6 +587,7 @@ class AudioPlayerService : MediaSessionService() {
                         proximityDebounceJob = serviceScope.launch {
                             delay(action.delayMs)
                             if (policy.confirmNear()) {
+                                AppDiagnosticsLog.i("Proximity", "Confirmed NEAR after ${action.delayMs}ms debounce")
                                 isNearEar = true
                                 updateEffectiveAudioOutput()
                             }
@@ -534,6 +597,7 @@ class AudioPlayerService : MediaSessionService() {
                         proximityDebounceJob?.cancel()
                         proximityDebounceJob = null
                         if (isNearEar) {
+                            AppDiagnosticsLog.i("Proximity", "FAR detected -> switching back to speaker")
                             isNearEar = false
                             updateEffectiveAudioOutput()
                         }

@@ -16,7 +16,7 @@ package com.github.vlw.bcrgui.player
 internal class ProximityPolicy(
     private val maxRange: Float,
 ) {
-    private val nearThreshold: Float = when {
+    val nearThreshold: Float = when {
         maxRange <= 0f -> 0.001f
         else -> minOf(maxRange, 3.0f)
     }

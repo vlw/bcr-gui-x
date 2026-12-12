@@ -9,6 +9,7 @@ import android.provider.ContactsContract
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.github.vlw.bcrgui.data.diagnostics.AppDiagnosticsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -69,7 +70,10 @@ class ContactsManager(private val context: Context) {
     }
 
     suspend fun getContactsByE164(): Map<String, ContactInfo> = withContext(Dispatchers.IO) {
-        if (!hasReadContactsPermission()) return@withContext emptyMap()
+        if (!hasReadContactsPermission()) {
+            AppDiagnosticsLog.i("Contacts", "READ_CONTACTS not granted; skipping contact index")
+            return@withContext emptyMap()
+        }
 
         val countryIso = getDeviceCountryIso()
         val result = HashMap<String, ContactInfo>(256)
@@ -115,7 +119,11 @@ class ContactsManager(private val context: Context) {
                     }
                 }
             }
+        }.onFailure { e ->
+            AppDiagnosticsLog.w("Contacts", "Failed querying ContactsContract", e)
         }
+        val withPhotos = result.values.count { !it.photoThumbnailUri.isNullOrBlank() }
+        AppDiagnosticsLog.i("Contacts", "Indexed ${result.size} unique contacts ($withPhotos with photos), countryIso=$countryIso")
         result
     }
 

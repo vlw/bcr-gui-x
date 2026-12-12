@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
+import com.github.vlw.bcrgui.data.diagnostics.AppDiagnosticsLog
 
 class SimSlotManager(private val context: Context) {
 
@@ -20,7 +21,10 @@ class SimSlotManager(private val context: Context) {
      */
     @SuppressLint("MissingPermission")
     fun getSimSlotNames(): Map<Int, String> {
-        if (!hasReadPhoneStatePermission()) return emptyMap()
+        if (!hasReadPhoneStatePermission()) {
+            AppDiagnosticsLog.i("SIM", "READ_PHONE_STATE not granted; using generic SIM labels")
+            return emptyMap()
+        }
         val subManager = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
             ?: return emptyMap()
 
@@ -43,7 +47,10 @@ class SimSlotManager(private val context: Context) {
                     result[slotNumber] = label
                 }
             }
+            AppDiagnosticsLog.i("SIM", "Active subscriptions=${active.size}, resolved=$result")
             result
+        }.onFailure { e ->
+            AppDiagnosticsLog.w("SIM", "Failed reading active SIM subscriptions", e)
         }.getOrDefault(emptyMap())
     }
 
