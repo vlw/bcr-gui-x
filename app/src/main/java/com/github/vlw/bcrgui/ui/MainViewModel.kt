@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -23,6 +24,7 @@ import com.github.vlw.bcrgui.data.settings.AppSettings
 import com.github.vlw.bcrgui.player.PlaybackState
 import com.github.vlw.bcrgui.ui.util.Formatters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -117,6 +119,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _deleteProgress = MutableStateFlow<DeleteProgress?>(null)
     private val _simSlotNames = MutableStateFlow<Map<Int, String>>(emptyMap())
     private val _contactPhotos = MutableStateFlow(ContactPhotoLookup())
+
+    private var lastSimRefreshMs: Long = 0L
+    private var lastContactsRefreshMs: Long = 0L
+    private var contactPhotosJob: Job? = null
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<UiEvent> = _events.asSharedFlow()
@@ -240,19 +246,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshSimNames() {
+    fun refreshSimNames(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && lastSimRefreshMs != 0L && now - lastSimRefreshMs < METADATA_REFRESH_COOLDOWN_MS) {
+            return
+        }
+        lastSimRefreshMs = now
         _simSlotNames.value = simSlotManager.getSimSlotNames()
     }
 
-    fun refreshContactPhotos() {
-        viewModelScope.launch {
+    fun refreshContactPhotos(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && (contactPhotosJob?.isActive == true ||
+                (lastContactsRefreshMs != 0L && now - lastContactsRefreshMs < METADATA_REFRESH_COOLDOWN_MS))
+        ) {
+            return
+        }
+        lastContactsRefreshMs = now
+        contactPhotosJob?.cancel()
+        contactPhotosJob = viewModelScope.launch {
             _contactPhotos.value = contacts.getContactPhotoLookup()
         }
     }
 
     fun onAppResumed() {
-        refreshSimNames()
-        refreshContactPhotos()
+        refreshSimNames(force = false)
+        refreshContactPhotos(force = false)
         viewModelScope.launch {
             recordingsRepo.initializeIfReady()
         }
@@ -524,6 +543,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onContactActivityResult(contactUri: Uri?, recording: Recording) {
+        refreshContactPhotos(force = true)
         if (contactUri == null) return
         viewModelScope.launch {
             val name = withContext(Dispatchers.IO) {
@@ -609,4 +629,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val simSlotNames: Map<Int, String>,
         val contactPhotos: ContactPhotoLookup,
     )
+
+    companion object {
+        private const val METADATA_REFRESH_COOLDOWN_MS = 1_000L
+    }
 }

@@ -54,6 +54,7 @@ class RecordingsRepository(
     private val settingsRepo: SettingsRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initMutex = Mutex()
     private val refreshMutex = Mutex()
     private val saveMutex = Mutex()
     private var durationJob: Job? = null
@@ -73,27 +74,29 @@ class RecordingsRepository(
     private var hasLoadedCache = false
 
     suspend fun initializeIfReady(): Boolean = withContext(Dispatchers.IO) {
-        val settings = settingsRepo.current()
-        if (settings.recordingsDirectoryUri.isBlank()) {
-            _recordings.value = emptyList()
-            hasLoadedCache = false
-            return@withContext false
-        }
+        initMutex.withLock {
+            val settings = settingsRepo.current()
+            if (settings.recordingsDirectoryUri.isBlank()) {
+                _recordings.value = emptyList()
+                hasLoadedCache = false
+                return@withLock false
+            }
 
-        if (!saf.hasValidTreeAccess(settings.recordingsDirectoryUri)) {
-            return@withContext false
-        }
+            if (!saf.hasValidTreeAccess(settings.recordingsDirectoryUri)) {
+                return@withLock false
+            }
 
-        if (!hasLoadedCache) {
-            val loaded = loadFromDb(settings.recordingsDirectoryUri, settings.dbFileUri)
-            hasLoadedCache = true
-            if (!loaded || shouldRefresh(settings.recordingsDirectoryUri)) {
+            if (!hasLoadedCache) {
+                val loaded = loadFromDb(settings.recordingsDirectoryUri, settings.dbFileUri)
+                hasLoadedCache = true
+                if (!loaded || shouldRefresh(settings.recordingsDirectoryUri)) {
+                    refresh(forceFilenameParse = false)
+                }
+            } else if (shouldRefresh(settings.recordingsDirectoryUri)) {
                 refresh(forceFilenameParse = false)
             }
-        } else if (shouldRefresh(settings.recordingsDirectoryUri)) {
-            refresh(forceFilenameParse = false)
+            true
         }
-        true
     }
 
     suspend fun shouldRefresh(directoryUri: String): Boolean {

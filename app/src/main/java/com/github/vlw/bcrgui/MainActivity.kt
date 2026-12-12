@@ -2,11 +2,13 @@ package com.github.vlw.bcrgui
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -170,10 +172,10 @@ private fun MainRoot(viewModel: MainViewModel) {
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) { results ->
         if (results[Manifest.permission.READ_PHONE_STATE] == true) {
-            viewModel.refreshSimNames()
+            viewModel.refreshSimNames(force = true)
         }
         if (results[Manifest.permission.READ_CONTACTS] == true) {
-            viewModel.refreshContactPhotos()
+            viewModel.refreshContactPhotos(force = true)
         }
     }
 
@@ -188,14 +190,18 @@ private fun MainRoot(viewModel: MainViewModel) {
     }
 
     LaunchedEffect(Unit) {
-        val perms = buildList {
+        val missingPerms = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
             add(Manifest.permission.READ_PHONE_STATE)
             add(Manifest.permission.READ_CONTACTS)
+        }.filter { perm ->
+            ContextCompat.checkSelfPermission(context, perm) != PackageManager.PERMISSION_GRANTED
         }
-        startupPermissionsLauncher.launch(perms.toTypedArray())
+        if (missingPerms.isNotEmpty()) {
+            startupPermissionsLauncher.launch(missingPerms.toTypedArray())
+        }
         app.appUpdateManager.checkOnStartup()
     }
 
