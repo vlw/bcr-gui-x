@@ -193,4 +193,32 @@
     <string name="about_bcr_value">Andrew Gunnerson — chenxiaolong/BCR</string>
     <string name="about_license">Лицензия</string>
     <string name="about_license_value">GNU General Public License v3.0</string>
+
+    <!-- Permissions check -->
+    <string name="about_permissions_check">Проверка разрешений</string>
+    <string name="about_permissions_summary_all">Все разрешения выданы (%1$d/%2$d)</string>
+    <string name="about_permissions_summary_partial">Выдано: %1$d из %2$d</string>
+    <string name="permissions_dialog_title">Разрешения приложения</string>
+    <string name="permissions_dialog_subtitle">Какие разрешения выданы, каких не хватает и для чего нужно каждое из них.</string>
+    <string name="permissions_status_granted">Выдано</string>
+    <string name="permissions_status_denied">Не выдано</string>
+    <string name="permissions_action_grant">Разрешить</string>
+    <string name="permissions_action_select_folder">Выбрать папку</string>
+    <string name="permissions_action_open_settings">Настроить</string>
+    <string name="permissions_action_app_settings">Настройки приложения</string>
+
+    <string name="perm_recordings_folder_title">Папка с записями (SAF)</string>
+    <string name="perm_recordings_folder_desc">Нужен для чтения, воспроизведения, переименования и удаления записей звонков в выбранной папке без root.</string>
+    <string name="perm_contacts_title">Контакты</string>
+    <string name="perm_contacts_desc">Подставляет имена собеседников по номеру телефона и показывает фото контактов в аватарках.</string>
+    <string name="perm_phone_state_title">SIM-карты и телефон</string>
+    <string name="perm_phone_state_desc">Показывает реальные названия SIM-карт и операторов (например, A1 BY) вместо «SIM 1 / SIM 2».</string>
+    <string name="perm_notifications_title">Уведомления</string>
+    <string name="perm_notifications_desc">Показывает мини-плеер в шторке уведомлений и поддерживает стабильное воспроизведение в фоне.</string>
+    <string name="perm_install_packages_title">Установка обновлений</string>
+    <string name="perm_install_packages_desc">Позволяет устанавливать верифицированные обновления с GitHub Releases прямо из приложения.</string>
+    <string name="perm_modify_audio_title">Управление выводом звука</string>
+    <string name="perm_modify_audio_desc">Нужен для переключения звука между основным и разговорным динамиком, включая работу датчика приближения.</string>
+    <string name="perm_internet_title">Доступ в интернет</string>
+    <string name="perm_internet_desc">Используется только для проверки и скачивания обновлений с GitHub (для локальных записей не требуется).</string>
 </resources>
