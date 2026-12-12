@@ -15,6 +15,8 @@ class ContactAvatarCacheTest {
         assertNull(ContactAvatarCache.extractInitials("+375336245999"))
         assertNull(ContactAvatarCache.extractInitials("+7 999 123-45-67"))
         assertNull(ContactAvatarCache.extractInitials("80291234567"))
+        assertNull(ContactAvatarCache.extractInitials("466 @ 2026-12-11_165815_out.m4a"))
+        assertNull(ContactAvatarCache.extractInitials("20261211_165815_out.oga"))
         assertNull(ContactAvatarCache.extractInitials(UNKNOWN_NAME_OR_NUMBER))
         assertNull(ContactAvatarCache.extractInitials(""))
     }

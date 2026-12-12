@@ -30,14 +30,20 @@ object ContactAvatarCache {
         }
     }
 
+    private val rawAudioFilenameRegex = Regex(
+        """\.(oga|ogg|opus|m4a|mp4|mp3|wav|amr|flac|3gp|aac)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /**
-     * Returns 1–2 uppercase initials for a signed contact name, or null when unnamed / starts with '+' / phone number.
+     * Returns 1–2 uppercase initials for a signed contact name, or null when unnamed / starts with '+' / phone number / raw filename.
      */
     fun extractInitials(displayName: String): String? {
         val trimmed = displayName.trim()
         if (trimmed.isEmpty() ||
             trimmed == UNKNOWN_NAME_OR_NUMBER ||
             trimmed.startsWith("+") ||
+            rawAudioFilenameRegex.containsMatchIn(trimmed) ||
             ContactsManager.isPhoneNumber(trimmed)
         ) {
             return null
