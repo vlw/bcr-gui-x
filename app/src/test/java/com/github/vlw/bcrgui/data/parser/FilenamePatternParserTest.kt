@@ -38,4 +38,74 @@ class FilenamePatternParserTest {
         assertNotNull(FilenamePatternParser.validate("no_vars_here"))
         assertNotNull(FilenamePatternParser.validate("{unknown_var}"))
     }
+
+    @Test
+    fun autoDetectParsesTruePhoneRecordingEvenWithDefaultBcrPattern() {
+        val defaultCompiled = FilenamePatternParser.compile(FilenamePatternParser.defaultPattern)
+        val parsed = FilenamePatternParser.extractMetadataWithFallback(
+            "466 @ 2026-12-11_165815_out.m4a",
+            defaultCompiled,
+        )
+        assertEquals("out", parsed.direction)
+        assertEquals("466", parsed.calls.first().phoneNumber)
+        assertNotNull(parsed.timestampUnixMs)
+        assertTrue((parsed.timestampUnixMs ?: 0L) > 0L)
+    }
+
+    @Test
+    fun autoDetectParsesTruePhoneContactNameBeforeAtSign() {
+        val defaultCompiled = FilenamePatternParser.compile(FilenamePatternParser.defaultPattern)
+        val parsed = FilenamePatternParser.extractMetadataWithFallback(
+            "Оператор @ 2026-12-11_165815_out.m4a",
+            defaultCompiled,
+        )
+        assertEquals("out", parsed.direction)
+        assertEquals("Оператор", parsed.calls.first().contactName)
+        assertNotNull(parsed.timestampUnixMs)
+    }
+
+    @Test
+    fun autoDetectParsesMiuiAndSamsungRecordings() {
+        val defaultCompiled = FilenamePatternParser.compile(FilenamePatternParser.defaultPattern)
+
+        val miui = FilenamePatternParser.extractMetadataWithFallback(
+            "Alex(+79991234567)_20261211165815.mp3",
+            defaultCompiled,
+        )
+        assertEquals("Alex", miui.calls.first().contactName)
+        assertEquals("+79991234567", miui.calls.first().phoneNumber)
+        assertNotNull(miui.timestampUnixMs)
+
+        val samsung = FilenamePatternParser.extractMetadataWithFallback(
+            "Запись вызова +79991234567_261211_165815.m4a",
+            defaultCompiled,
+        )
+        assertEquals("+79991234567", samsung.calls.first().contactName)
+        assertNotNull(samsung.timestampUnixMs)
+    }
+
+    @Test
+    fun directionHeuristicDetectsBoundedTokensWithoutFalsePositives() {
+        val defaultCompiled = FilenamePatternParser.compile(FilenamePatternParser.defaultPattern)
+
+        val unknownOut = FilenamePatternParser.extractMetadataWithFallback(
+            "custom_call_recording_out_sim2.m4a",
+            defaultCompiled,
+        )
+        assertEquals("out", unknownOut.direction)
+        assertEquals(2, unknownOut.simSlot)
+
+        val unknownIn = FilenamePatternParser.extractMetadataWithFallback(
+            "memo_2026_in.wav",
+            defaultCompiled,
+        )
+        assertEquals("in", unknownIn.direction)
+
+        // Words containing "in" or "out" as substrings must NOT falsely match
+        val noFalsePositive = FilenamePatternParser.extractMetadataWithFallback(
+            "info_about_login_scout.m4a",
+            defaultCompiled,
+        )
+        assertNull(noFalsePositive.direction)
+    }
 }

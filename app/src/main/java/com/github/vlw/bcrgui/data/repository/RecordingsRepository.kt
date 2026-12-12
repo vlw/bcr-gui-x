@@ -158,9 +158,16 @@ class RecordingsRepository(
                                             updated = applyAudioTechFromMetadata(updated, parsedJson)
                                         }
                                     }
-                                    if (updated.metadataUri == null && forceFilenameParse) {
-                                        val parsed = FilenamePatternParser.extractMetadata(file.displayName, compiledPattern)
-                                        updated = applyMetadata(updated, parsed)
+                                    val needsAutoReparse = updated.metadataUri == null &&
+                                        (forceFilenameParse || (updated.direction.isBlank() && updated.opName == file.displayName))
+                                    if (needsAutoReparse) {
+                                        val parsed = FilenamePatternParser.extractMetadataWithFallback(
+                                            file.displayName,
+                                            compiledPattern,
+                                        )
+                                        if (FilenamePatternParser.hasExtractedInfo(parsed)) {
+                                            updated = applyMetadata(updated, parsed)
+                                        }
                                     }
                                     updated
                                 } else {
@@ -378,7 +385,7 @@ class RecordingsRepository(
         val parsedMeta: BcrRecordingMetadata? = metaFile?.let { readBcrMetadata(it.uri) }
 
         val effectiveMeta = parsedMeta
-            ?: FilenamePatternParser.extractMetadata(file.displayName, compiledPattern)
+            ?: FilenamePatternParser.extractMetadataWithFallback(file.displayName, compiledPattern)
 
         return applyMetadata(base, effectiveMeta)
     }

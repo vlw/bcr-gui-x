@@ -73,9 +73,63 @@ object FilenamePatternParser {
             pattern = """^({contact_name} \()?(?<phone_number>\+?[\d\s\-\,\;]+).*[\)\@] {date:year}\-{date:month}\-{date:day}_{date:hours}{date:minutes}{date:seconds}_{direction}""",
             sampleFilename = "Alex (+79991234567) 2026-04-12_143522_in.m4a"
         ),
+        FilenamePatternTemplate(
+            name = "MIUI / HyperOS Call Recorder",
+            pattern = """^{contact_name}\({phone_number}\)_{date:year}{date:month}{date:day}{date:hours}{date:minutes}{date:seconds}""",
+            sampleFilename = "Alex(+79991234567)_20260412143522.mp3"
+        ),
+        FilenamePatternTemplate(
+            name = "Samsung Call Recorder",
+            pattern = """^(?:Call recording|Запись вызова) {contact_name}_{date:year2}{date:month}{date:day}_{date:hours}{date:minutes}{date:seconds}""",
+            sampleFilename = "Call recording Alex_260412_143522.m4a"
+        ),
     )
 
     val defaultPattern: String = templates.first().pattern
+
+    // Extra True Phone variant where only contact name precedes " @ YYYY-MM-DD_HHMMSS_dir" (no phone digits)
+    private val truePhoneNameAtPattern: Pattern by lazy {
+        compile("""^{contact_name} @ {date:year}\-{date:month}\-{date:day}_{date:hours}{date:minutes}{date:seconds}_{direction}""")
+    }
+
+    // Compiled built-in patterns ordered from most specific to least specific for auto-detection fallback
+    private val fallbackPatterns: List<Pattern> by lazy {
+        val orderedTemplates = listOf(
+            "True Phone Dialer & Contacts",
+            "GrapheneOS Call Recorder",
+            "Huawei Call Recorder",
+            "MIUI / HyperOS Call Recorder",
+            "Samsung Call Recorder",
+            "ShizuCallRecorder",
+            "BCR (Basic Call Recorder)",
+            "LineageOS Call App",
+            "ColorOS Call Recorder",
+        )
+        buildList {
+            for (name in orderedTemplates) {
+                templates.firstOrNull { it.name == name }?.let { tpl ->
+                    runCatching { compile(tpl.pattern) }.getOrNull()?.let(::add)
+                }
+                if (name == "True Phone Dialer & Contacts") {
+                    add(truePhoneNameAtPattern)
+                }
+            }
+        }
+    }
+
+    // Strict token-bounded direction & SIM heuristics when filename doesn't match any full template
+    private val fallbackDirectionOutRegex = Regex(
+        """(?iu)(?:^|[_\-\s(\[.])(out|outgoing|исходящий|исх)(?:$|[_\-\s)\].])"""
+    )
+    private val fallbackDirectionInRegex = Regex(
+        """(?iu)(?:^|[_\-\s(\[.])(in|incoming|входящий|вх)(?:$|[_\-\s)\].])"""
+    )
+    private val fallbackDirectionConfRegex = Regex(
+        """(?iu)(?:^|[_\-\s(\[.])(conf|conference|конференция)(?:$|[_\-\s)\].])"""
+    )
+    private val fallbackSimSlotRegex = Regex(
+        """(?i)(?:^|[_\-\s(\[.])sim([12])(?:$|[_\-\s)\].])"""
+    )
 
     private val varRegex = Regex("""\{([\w:]+?)\}""")
 
@@ -131,6 +185,56 @@ object FilenamePatternParser {
 
     fun compile(pattern: String): Pattern =
         Pattern.compile(buildRegexPattern(pattern), Pattern.CASE_INSENSITIVE)
+
+    fun hasExtractedInfo(meta: BcrRecordingMetadata): Boolean =
+        meta.timestampUnixMs != null ||
+            !meta.direction.isNullOrBlank() ||
+            meta.simSlot != null ||
+            meta.calls.isNotEmpty()
+
+    /**
+     * Tries [preferredPattern] first; if nothing matches, automatically falls back across all
+     * built-in recorder templates (True Phone, GrapheneOS, Huawei, MIUI/HyperOS, Samsung,
+     * ShizuCallRecorder, BCR, LineageOS, ColorOS) and finally bounded direction/SIM heuristics.
+     */
+    fun extractMetadataWithFallback(filename: String, preferredPattern: Pattern): BcrRecordingMetadata {
+        val primary = extractMetadata(filename, preferredPattern)
+        var best = if (hasExtractedInfo(primary)) {
+            primary
+        } else {
+            var matched: BcrRecordingMetadata? = null
+            for (pattern in fallbackPatterns) {
+                val candidate = extractMetadata(filename, pattern)
+                if (hasExtractedInfo(candidate)) {
+                    matched = candidate
+                    break
+                }
+            }
+            matched ?: BcrRecordingMetadata()
+        }
+
+        // Fill missing direction or SIM slot via safe bounded-token heuristics
+        val baseName = stripExtension(filename)
+        val fallbackDir = if (best.direction.isNullOrBlank()) detectDirectionToken(baseName) else null
+        val fallbackSim = if (best.simSlot == null) detectSimSlotToken(baseName) else null
+        if (fallbackDir != null || fallbackSim != null) {
+            best = best.copy(
+                direction = best.direction ?: fallbackDir,
+                simSlot = best.simSlot ?: fallbackSim,
+            )
+        }
+        return best
+    }
+
+    internal fun detectDirectionToken(baseName: String): String? = when {
+        fallbackDirectionOutRegex.containsMatchIn(baseName) -> "out"
+        fallbackDirectionInRegex.containsMatchIn(baseName) -> "in"
+        fallbackDirectionConfRegex.containsMatchIn(baseName) -> "conference"
+        else -> null
+    }
+
+    internal fun detectSimSlotToken(baseName: String): Int? =
+        fallbackSimSlotRegex.find(baseName)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
     fun extractMetadata(filename: String, compiledPattern: Pattern): BcrRecordingMetadata {
         val baseName = stripExtension(filename)
