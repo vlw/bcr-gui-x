@@ -1,5 +1,23 @@
 # Version history
 
+## Version 2.1.0 (2026-12-12)
+
+New features:
+
+* Android Share sheet integration (`Search in BCR GUI X`): share a contact (vCard / Contacts URI) or phone number from any app to automatically search its call recordings
+* Smart format-independent phone number search matching across spaces, dashes, parentheses, and local/international prefixes
+* Interactive **Permissions check** dialog in About screen with live granted/missing indicators, descriptions, and one-tap grant/settings actions
+* **Collect diagnostic logs** tool in About screen that builds a compact USTAR `.tar.gz` archive (device/audio/proximity/SIM/contacts snapshot, parser diagnostics, full session log, and app PID logcat) with Save and Share actions
+* Universal auto-detection across all 9 built-in call recorder filename templates (including True Phone `_out` / `_inc`, MIUI/HyperOS, Samsung, GrapheneOS, Huawei, ShizuCallRecorder, BCR, LineageOS, ColorOS) plus safe bounded-token direction/SIM heuristics
+* Added Russian `README.ru.md`, language switcher badges, and Russian screenshots
+
+Bug fixes & performance:
+
+* Hardened audio routing and added `MODIFY_AUDIO_SETTINGS` + universal `ProximityPolicy` (calibrated FAR gating, 3 cm threshold cap, 250 ms debounce, Bluetooth/headset guard, no-earpiece fallback) to fix silence on phones with virtual/ultrasonic proximity sensors
+* Enabled ExoPlayer software decoder fallback (`setEnableDecoderFallback(true)`), standard `AUDIO_CONTENT_TYPE_MUSIC` speaker routing, and `STREAM_MUSIC` volume key binding
+* Fixed bogus avatar initials (such as `OM`) generated from raw audio filenames
+* Eliminated redundant permission prompts and duplicate SIM/Contacts indexing on cold startup (~6× fewer startup queries)
+
 ## Version 2.0.1 (2026-12-10)
 
 New features:

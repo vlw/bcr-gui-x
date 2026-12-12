@@ -31,8 +31,8 @@ if (System.getenv("REQUIRE_RELEASE_SIGNING") == "true" && !hasReleaseSigning) {
     error("Release signing is required (REQUIRE_RELEASE_SIGNING=true) but keystore credentials are missing.")
 }
 
-val resolvedVersionName = (findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "2.0.1"
-val resolvedVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 2000001
+val resolvedVersionName = (findProperty("versionName") as String?)?.takeIf { it.isNotBlank() } ?: "2.1.0"
+val resolvedVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: 2010000
 
 android {
     namespace = "com.github.vlw.bcrgui"
