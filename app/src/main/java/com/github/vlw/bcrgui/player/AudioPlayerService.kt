@@ -81,7 +81,22 @@ class AudioPlayerService : MediaSessionService() {
     private var audioOutputMode: AudioOutputMode = AudioOutputMode.AUTO
     private var keepAwakeEnabled: Boolean = true
     private var isNearEar: Boolean = false
+    private var appliedEarpieceRouting: Boolean = false
+    private var audioRoutingModifiedByUs: Boolean = false
+    private var proximityPolicy: ProximityPolicy? = null
+    private var proximityDebounceJob: Job? = null
+    private var proximityArmTimeoutJob: Job? = null
     private var positionTickerJob: Job? = null
+
+    private val mediaAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+        .build()
+
+    private val earpieceAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_VOICE_COMMUNICATION)
+        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+        .build()
 
     private val _state = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = _state.asStateFlow()
@@ -108,11 +123,12 @@ class AudioPlayerService : MediaSessionService() {
 
         player = ExoPlayer.Builder(applicationContext)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(mediaAudioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        player.volume = 1.0f
 
         player.addListener(playerListener)
-        applyAudioOutput(useEarpiece = false)
 
         val sessionActivityIntent = PendingIntent.getActivity(
             this,
@@ -270,7 +286,7 @@ class AudioPlayerService : MediaSessionService() {
         unregisterProximitySensor()
         releasePlayWakeLock()
         isNearEar = false
-        resetAudioRouting()
+        applyAudioOutput(false)
         _state.value = PlaybackState(audioOutputMode = audioOutputMode)
     }
 
@@ -301,9 +317,9 @@ class AudioPlayerService : MediaSessionService() {
                     releasePlayWakeLock()
                     unregisterProximitySensor()
                     if (audioOutputMode != AudioOutputMode.EARPIECE) {
-                        resetAudioRouting()
+                        applyAudioOutput(false)
                     }
-                    _state.update { it.copy(isPlaying = false, positionMs = 0L) }
+                    _state.update { it.copy(isPlaying = false, isEarpieceActive = appliedEarpieceRouting, positionMs = 0L) }
                 }
                 Player.STATE_IDLE -> {
                     _state.update { it.copy(isPlaying = false) }
@@ -337,8 +353,9 @@ class AudioPlayerService : MediaSessionService() {
                 releasePlayWakeLock()
                 unregisterProximitySensor()
                 if (audioOutputMode != AudioOutputMode.EARPIECE) {
-                    resetAudioRouting()
+                    applyAudioOutput(false)
                 }
+                _state.update { it.copy(isEarpieceActive = appliedEarpieceRouting) }
             }
         }
 
@@ -368,55 +385,106 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun updateEffectiveAudioOutput() {
-        val useEarpiece = when (audioOutputMode) {
+        val wantEarpiece = when (audioOutputMode) {
             AudioOutputMode.SPEAKER -> false
             AudioOutputMode.EARPIECE -> true
-            AudioOutputMode.AUTO -> isNearEar
+            AudioOutputMode.AUTO -> isNearEar && !hasExternalAudioOutput()
         }
-        applyAudioOutput(useEarpiece)
+        val actualEarpiece = applyAudioOutput(wantEarpiece)
         _state.update {
             it.copy(
                 audioOutputMode = audioOutputMode,
-                isEarpieceActive = useEarpiece,
+                isEarpieceActive = actualEarpiece,
             )
         }
     }
 
-    @SuppressLint("WakelockTimeout")
-    private fun applyAudioOutput(useEarpiece: Boolean) {
-        if (useEarpiece) {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(C.USAGE_VOICE_COMMUNICATION)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build()
-            player.setAudioAttributes(attrs, false)
-            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val earpiece = audioManager.availableCommunicationDevices
-                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
-                if (earpiece != null) {
-                    audioManager.setCommunicationDevice(earpiece)
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                audioManager.isSpeakerphoneOn = false
+    private fun hasExternalAudioOutput(): Boolean {
+        val devices = runCatching {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        }.getOrNull() ?: return false
+        return devices.any { dev ->
+            when (dev.type) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_HEARING_AID -> true
+                else -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET
             }
+        }
+    }
 
-            if (isNearEar && player.isPlaying) {
+    @SuppressLint("WakelockTimeout")
+    private fun applyAudioOutput(useEarpiece: Boolean): Boolean {
+        if (useEarpiece == appliedEarpieceRouting) {
+            // Routing already matches; only refresh screen-off lock when near ear during playback
+            if (appliedEarpieceRouting && isNearEar && isEffectivelyPlaying()) {
+                acquireProximityScreenOffLock()
+            } else {
+                releaseProximityScreenOffLock()
+            }
+            return appliedEarpieceRouting
+        }
+
+        val wasPlaying = isEffectivelyPlaying()
+        if (useEarpiece) {
+            val routed = tryRouteToEarpiece()
+            if (!routed) {
+                // Device has no earpiece (e.g. tablet) or OEM rejected routing — stay on speaker cleanly
+                releaseProximityScreenOffLock()
+                return false
+            }
+            audioRoutingModifiedByUs = true
+            appliedEarpieceRouting = true
+            player.setAudioAttributes(earpieceAudioAttributes, false)
+            if (wasPlaying && !player.playWhenReady) {
+                player.play()
+            }
+            if (isNearEar && isEffectivelyPlaying()) {
                 acquireProximityScreenOffLock()
             }
+            return true
         } else {
             releaseProximityScreenOffLock()
-            val attrs = AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build()
-            player.setAudioAttributes(attrs, true)
+            appliedEarpieceRouting = false
             resetAudioRouting()
+            player.setAudioAttributes(mediaAudioAttributes, true)
+            if (wasPlaying && !player.playWhenReady) {
+                player.play()
+            }
+            return false
+        }
+    }
+
+    private fun tryRouteToEarpiece(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val earpiece = runCatching {
+                audioManager.availableCommunicationDevices
+                    .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+            }.getOrNull() ?: return false
+
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            val ok = runCatching { audioManager.setCommunicationDevice(earpiece) }.getOrDefault(false)
+            if (!ok) {
+                runCatching { audioManager.clearCommunicationDevice() }
+                audioManager.mode = AudioManager.MODE_NORMAL
+                return false
+            }
+            return true
+        } else {
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            @Suppress("DEPRECATION")
+            audioManager.isSpeakerphoneOn = false
+            return true
         }
     }
 
     private fun resetAudioRouting() {
+        if (!audioRoutingModifiedByUs) return
+        audioRoutingModifiedByUs = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { audioManager.clearCommunicationDevice() }
         } else {
@@ -430,13 +498,42 @@ class AudioPlayerService : MediaSessionService() {
         val sensor = proximitySensor ?: return
         if (proximityListener != null) return
 
-        val maxRange = sensor.maximumRange
+        val policy = ProximityPolicy(sensor.maximumRange)
+        proximityPolicy = policy
+        proximityDebounceJob?.cancel()
+        proximityArmTimeoutJob?.cancel()
+        proximityArmTimeoutJob = serviceScope.launch {
+            delay(ProximityPolicy.SILENT_STARTUP_ARM_MS)
+            policy.onSilentStartupTimeout()
+        }
+
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val near = event.values[0] < maxRange
-                if (near != isNearEar) {
-                    isNearEar = near
-                    updateEffectiveAudioOutput()
+                val distance = event.values.firstOrNull() ?: return
+                when (val action = policy.onReading(distance)) {
+                    ProximityPolicy.Action.Ignore -> Unit
+                    ProximityPolicy.Action.CancelPendingNear -> {
+                        proximityDebounceJob?.cancel()
+                        proximityDebounceJob = null
+                    }
+                    is ProximityPolicy.Action.ScheduleNearConfirmation -> {
+                        proximityDebounceJob?.cancel()
+                        proximityDebounceJob = serviceScope.launch {
+                            delay(action.delayMs)
+                            if (policy.confirmNear()) {
+                                isNearEar = true
+                                updateEffectiveAudioOutput()
+                            }
+                        }
+                    }
+                    ProximityPolicy.Action.SwitchToSpeaker -> {
+                        proximityDebounceJob?.cancel()
+                        proximityDebounceJob = null
+                        if (isNearEar) {
+                            isNearEar = false
+                            updateEffectiveAudioOutput()
+                        }
+                    }
                 }
             }
 
@@ -447,6 +544,12 @@ class AudioPlayerService : MediaSessionService() {
     }
 
     private fun unregisterProximitySensor() {
+        proximityDebounceJob?.cancel()
+        proximityDebounceJob = null
+        proximityArmTimeoutJob?.cancel()
+        proximityArmTimeoutJob = null
+        proximityPolicy?.reset()
+        proximityPolicy = null
         proximityListener?.let { sensorManager?.unregisterListener(it) }
         proximityListener = null
         isNearEar = false
