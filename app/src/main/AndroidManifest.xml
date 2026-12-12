@@ -44,6 +44,17 @@
                 <data android:host="com.chiller3.bcr.provider" />
                 <data android:mimeType="audio/*" />
             </intent-filter>
+
+            <intent-filter android:label="@string/share_search_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/directory" />
+                <data android:mimeType="vnd.android.cursor.item/contact" />
+                <data android:mimeType="vnd.android.cursor.item/phone_v2" />
+            </intent-filter>
         </activity>
 
         <activity

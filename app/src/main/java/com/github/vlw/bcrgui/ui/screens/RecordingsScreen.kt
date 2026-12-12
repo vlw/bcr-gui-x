@@ -35,6 +35,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.CallMade
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
@@ -93,6 +94,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -361,6 +363,7 @@ fun RecordingsScreen(
                         // Expressive pill search bar + direction filter chips
                         SearchAndFiltersBar(
                             searchQuery = uiState.searchQuery,
+                            externalQuerySeq = uiState.searchQueryExternalSeq,
                             directionFilter = uiState.directionFilter,
                             onSearchQueryChange = onSearchQueryChange,
                             onDirectionFilterChange = onDirectionFilterChange,
@@ -702,6 +705,7 @@ fun RecordingsScreen(
 @Composable
 private fun SearchAndFiltersBar(
     searchQuery: String,
+    externalQuerySeq: Int,
     directionFilter: DirectionFilter,
     onSearchQueryChange: (String) -> Unit,
     onDirectionFilterChange: (DirectionFilter) -> Unit,
@@ -710,9 +714,16 @@ private fun SearchAndFiltersBar(
 
     LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }
+            .drop(1)
             .collect { current ->
                 onSearchQueryChange(current)
             }
+    }
+
+    LaunchedEffect(externalQuerySeq) {
+        if (externalQuerySeq > 0 && textFieldState.text.toString() != searchQuery) {
+            textFieldState.setTextAndPlaceCursorAtEnd(searchQuery)
+        }
     }
 
     LaunchedEffect(searchQuery) {

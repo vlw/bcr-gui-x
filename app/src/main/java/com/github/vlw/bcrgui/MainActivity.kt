@@ -54,7 +54,9 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_MUSIC
 
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIncomingIntent(intent)
     }
 
@@ -92,11 +95,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) {
-            intent.data?.let { uri ->
-                if (uri.scheme == "content") {
-                    viewModel.handleBcrViewIntent(uri)
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uri ->
+                    if (uri.scheme == "content") {
+                        viewModel.handleBcrViewIntent(uri)
+                    }
                 }
+            }
+            Intent.ACTION_SEND -> {
+                viewModel.handleSharedIntent(intent)
             }
         }
     }

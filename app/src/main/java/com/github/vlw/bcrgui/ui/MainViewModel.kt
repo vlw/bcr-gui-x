@@ -14,11 +14,13 @@ import androidx.lifecycle.viewModelScope
 import com.github.vlw.bcrgui.BcrGuiApp
 import com.github.vlw.bcrgui.R
 import com.github.vlw.bcrgui.data.contacts.ContactPhotoLookup
+import com.github.vlw.bcrgui.data.diagnostics.AppDiagnosticsLog
 import com.github.vlw.bcrgui.data.model.AudioOutputMode
 import com.github.vlw.bcrgui.data.model.CallDirection
 import com.github.vlw.bcrgui.data.model.Recording
 import com.github.vlw.bcrgui.data.model.SortMode
 import com.github.vlw.bcrgui.data.model.ThemeMode
+import com.github.vlw.bcrgui.data.parser.ShareIntentParser
 import com.github.vlw.bcrgui.data.repository.ScanProgress
 import com.github.vlw.bcrgui.data.settings.AppSettings
 import com.github.vlw.bcrgui.player.PlaybackState
@@ -75,6 +77,7 @@ data class MainUiState(
     val totalCount: Int = 0,
     val totalSizeBytes: Long = 0L,
     val searchQuery: String = "",
+    val searchQueryExternalSeq: Int = 0,
     val directionFilter: DirectionFilter = DirectionFilter.ALL,
     val selectedRecordingUri: String? = null,
     val isMultiSelect: Boolean = false,
@@ -111,7 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val recordingsRepo = app.recordingsRepository
     private val player = app.playbackController
 
-    private val _searchQuery = MutableStateFlow("")
+    private val _searchQuery = MutableStateFlow(SearchQueryState())
     private val _directionFilter = MutableStateFlow(DirectionFilter.ALL)
     private val _selectedUri = MutableStateFlow<String?>(null)
     private val _multiSelectedUris = MutableStateFlow<Set<String>>(emptySet())
@@ -132,7 +135,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recordingsRepo.recordings,
         _searchQuery,
         _directionFilter,
-    ) { settings, allRecordings, rawQuery, dirFilter ->
+    ) { settings, allRecordings, queryState, dirFilter ->
+        val rawQuery = queryState.text
         val query = rawQuery.trim()
         val filtered = allRecordings.asSequence()
             .filter { rec ->
@@ -144,10 +148,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             .filter { rec ->
-                if (query.isEmpty()) true
-                else rec.opName.contains(query, ignoreCase = true) ||
-                    rec.opNumber.contains(query, ignoreCase = true) ||
-                    rec.audioDisplayName.contains(query, ignoreCase = true)
+                ShareIntentParser.matchesRecordingQuery(
+                    query = query,
+                    opName = rec.opName,
+                    opNumber = rec.opNumber,
+                    audioDisplayName = rec.audioDisplayName,
+                )
             }
             .toList()
 
@@ -181,6 +187,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalCount = allRecordings.size,
             totalSizeBytes = allRecordings.sumOf { it.filesize },
             searchQuery = rawQuery,
+            searchQueryExternalSeq = queryState.externalSeq,
             directionFilter = dirFilter,
         )
     }.flowOn(Dispatchers.Default)
@@ -211,6 +218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalCount = listState.totalCount,
             totalSizeBytes = listState.totalSizeBytes,
             searchQuery = listState.searchQuery,
+            searchQueryExternalSeq = listState.searchQueryExternalSeq,
             directionFilter = listState.directionFilter,
             selectedRecordingUri = sel.selectedUri,
             isMultiSelect = sel.isMultiSelect,
@@ -295,7 +303,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSearchQuery(query: String) {
-        _searchQuery.value = query
+        _searchQuery.update { it.copy(text = query) }
     }
 
     fun setDirectionFilter(filter: DirectionFilter) {
@@ -303,8 +311,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearFilters() {
-        _searchQuery.value = ""
+        _searchQuery.update { SearchQueryState(text = "", externalSeq = it.externalSeq + 1) }
         _directionFilter.value = DirectionFilter.ALL
+    }
+
+    fun handleSharedIntent(intent: Intent) {
+        viewModelScope.launch {
+            val target = withContext(Dispatchers.IO) {
+                ShareIntentParser.extractFromIntent(app, intent)
+            }
+            if (target == null || target.isEmpty) {
+                AppDiagnosticsLog.w("Share", "Received ACTION_SEND (${intent.type}) but could not extract phone or name")
+                return@launch
+            }
+
+            if (recordingsRepo.recordings.value.isEmpty()) {
+                recordingsRepo.initializeIfReady()
+            }
+            val currentRecordings = recordingsRepo.recordings.value
+
+            val chosenQuery = target.phoneNumbers.firstOrNull { candidate ->
+                currentRecordings.any { rec ->
+                    ShareIntentParser.matchesRecordingQuery(
+                        query = candidate,
+                        opName = rec.opName,
+                        opNumber = rec.opNumber,
+                        audioDisplayName = rec.audioDisplayName,
+                    )
+                }
+            } ?: target.phoneNumbers.firstOrNull()
+                ?: target.displayName.orEmpty()
+
+            if (chosenQuery.isNotBlank()) {
+                clearSelection()
+                _directionFilter.value = DirectionFilter.ALL
+                _searchQuery.update { SearchQueryState(text = chosenQuery, externalSeq = it.externalSeq + 1) }
+                AppDiagnosticsLog.i(
+                    "Share",
+                    "Applied shared search query from ACTION_SEND (${intent.type}): candidates=${target.phoneNumbers.size}, hasName=${!target.displayName.isNullOrBlank()}"
+                )
+            }
+        }
     }
 
     fun onRecordingClick(recording: Recording) {
@@ -438,7 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun handleBcrViewIntent(intentUri: Uri) {
         val orig = intentUri.getQueryParameter("orig") ?: return
         viewModelScope.launch {
-            _searchQuery.value = ""
+            _searchQuery.update { SearchQueryState(text = "", externalSeq = it.externalSeq + 1) }
             _directionFilter.value = DirectionFilter.ALL
             clearSelection()
             recordingsRepo.initializeIfReady()
@@ -610,6 +657,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private data class SearchQueryState(
+        val text: String = "",
+        val externalSeq: Int = 0,
+    )
+
     private data class ComputedListState(
         val settings: AppSettings,
         val readableDirectoryPath: String,
@@ -619,6 +671,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val totalCount: Int,
         val totalSizeBytes: Long,
         val searchQuery: String,
+        val searchQueryExternalSeq: Int,
         val directionFilter: DirectionFilter,
     )
 

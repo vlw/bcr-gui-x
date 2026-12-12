@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BCR GUI X</string>
+    <string name="share_search_label">Search in BCR GUI X</string>
 
     <!-- Navigation -->
     <string name="nav_recordings">Recordings</string>
